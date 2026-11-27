@@ -12,3 +12,7 @@ __pycache__/
 dist/
 build/
 .DS_Store
+
+# Reglas y memoria privada de desarrollo
+.clinerules/
+memory-bank/

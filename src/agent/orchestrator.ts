@@ -1,15 +1,5 @@
 ﻿/**
- * Orquestador del agente de compras (ciclo de Tool Calling).
- *
- * Diseno:
- *  - STATELESS: el historial llega en cada peticion desde el cliente; el servidor
- *    no guarda sesiones y puede replicarse horizontalmente.
- *  - Acotado: maximo `MAX_TOOL_ITERATIONS` vueltas de herramienta y timeout por
- *    llamada al LLM (`AbortSignal.timeout`) para no colgar peticiones.
- *  - Degradacion segura: si el modelo no emite `tool_calls` o el proveedor falla,
- *    se activa la ruta determinista (validacion + resumen) para que el usuario
- *    nunca se quede sin respuesta.
- *  - Toda llamada queda trazada (`trazas`) para la divulgacion progresiva en UI.
+ * Orquestador del agente de compras (ciclo de Tool Calling con fallback multi-modelo).
  */
 
 import { readFile } from 'node:fs/promises';
@@ -38,7 +28,6 @@ export interface EntradaChat {
   readonly mensaje: string;
   readonly solicitudId?: string | undefined;
   readonly historial?: readonly MensajeHistorial[] | undefined;
-  /** Confirmacion humana ya otorgada en la UI (habilita crear_orden_compra_sap). */
   readonly confirmacionHumana?: { readonly confirmadoPor: string } | undefined;
 }
 
@@ -49,6 +38,7 @@ export interface RespuestaAgente {
   readonly propuesta_oc: DecisionValidacion['propuesta_oc'];
   readonly requiere_confirmacion: boolean;
   readonly motor: 'llm' | 'determinista';
+  readonly modelo_usado?: string | undefined;
   readonly oc_emitida: { readonly numero: string; readonly idempotente: boolean } | null;
 }
 
@@ -57,10 +47,16 @@ const MAX_HISTORIAL = 20;
 export class OrquestadorAgente {
   private readonly contenedor: Contenedor;
   private readonly cliente: OpenAI | null;
+  private readonly modelosCandidatos: readonly string[];
   private promptCache: string | null = null;
 
   public constructor(contenedor: Contenedor) {
     this.contenedor = contenedor;
+    this.modelosCandidatos = contenedor.config.llmModelo
+      .split(',')
+      .map((m) => m.trim())
+      .filter((m) => m.length > 0);
+
     const apiKey = contenedor.config.llmApiKey;
     this.cliente =
       apiKey === null || apiKey.trim().length === 0
@@ -69,11 +65,10 @@ export class OrquestadorAgente {
             apiKey,
             baseURL: contenedor.config.llmBaseUrl,
             timeout: contenedor.config.llmTimeoutMs,
-            maxRetries: 1,
+            maxRetries: 0,
           });
   }
 
-  /** Carga el system prompt desde `agent/prompt.md` (versionado, no hardcodeado). */
   public async cargarPrompt(): Promise<string> {
     if (this.promptCache !== null) return this.promptCache;
     try {
@@ -91,26 +86,33 @@ export class OrquestadorAgente {
   }
 
   public async chatear(entrada: EntradaChat): Promise<RespuestaAgente> {
-    if (this.cliente === null) {
+    if (this.cliente === null || this.modelosCandidatos.length === 0) {
       logger.warn('LLM_API_KEY no configurada: se usa la ruta determinista');
       return this.rutaDeterminista(entrada, 'No hay credenciales del LLM configuradas.');
     }
 
-    try {
-      return await this.cicloToolCalling(entrada);
-    } catch (error) {
-      logger.error('Fallo el ciclo de tool calling; se degrada a ruta determinista', {
-        motivo: error instanceof Error ? error.message.slice(0, 200) : 'desconocido',
-      });
-      return this.rutaDeterminista(entrada, 'El modelo no respondio correctamente.');
+    const errores: string[] = [];
+
+    for (const modelo of this.modelosCandidatos) {
+      try {
+        return await this.cicloToolCalling(entrada, modelo);
+      } catch (error) {
+        const detalle = error instanceof Error ? error.message.slice(0, 160) : 'desconocido';
+        errores.push(`${modelo} (${detalle})`);
+        logger.warn('Modelo LLM fallo; saltando al siguiente candidato', {
+          modelo_fallido: modelo,
+          motivo: detalle,
+        });
+      }
     }
+
+    logger.error('Todos los modelos LLM fallaron; se degrada a ruta determinista', {
+      intentos: errores,
+    });
+    return this.rutaDeterminista(entrada, 'El modelo no respondio correctamente.');
   }
 
-  // -------------------------------------------------------------------------
-  // Ciclo principal de Tool Calling
-  // -------------------------------------------------------------------------
-
-  private async cicloToolCalling(entrada: EntradaChat): Promise<RespuestaAgente> {
+  private async cicloToolCalling(entrada: EntradaChat, modelo: string): Promise<RespuestaAgente> {
     if (this.cliente === null) {
       throw new Error('Cliente LLM no inicializado.');
     }
@@ -130,18 +132,19 @@ export class OrquestadorAgente {
     for (let iteracion = 0; iteracion < this.contenedor.config.maxToolIterations; iteracion += 1) {
       const respuesta = await cliente.chat.completions.create(
         {
-          model: this.contenedor.config.llmModelo,
+          model: modelo,
           messages: mensajes,
           tools: TOOLS_OPENAI as unknown as ChatCompletionTool[],
-          tool_choice: 'auto',
           temperature: 0.1,
-          max_tokens: 1600,
+          max_tokens: 4096,
         },
         { signal: AbortSignal.timeout(this.contenedor.config.llmTimeoutMs) },
       );
 
       const eleccion = respuesta.choices[0];
-      if (eleccion === undefined) break;
+      if (eleccion === undefined) {
+        throw new Error('Respuesta vacia sin choices del proveedor LLM');
+      }
 
       const mensaje = eleccion.message;
       const llamadas = mensaje.tool_calls ?? [];
@@ -156,13 +159,25 @@ export class OrquestadorAgente {
             propuesta_oc: decision?.propuesta_oc ?? null,
             requiere_confirmacion: decision?.elegible_para_oc === true && ocEmitida === null,
             motor: 'llm',
+            modelo_usado: modelo,
             oc_emitida: ocEmitida,
           };
         }
-        break;
+        throw new Error('El modelo devolvio contenido vacio sin tool_calls');
       }
 
-      mensajes.push(mensaje);
+      const razonamiento = (mensaje as unknown as { reasoning_content?: string }).reasoning_content;
+      const contenidoAsistente =
+        typeof mensaje.content === 'string' && mensaje.content.trim().length > 0
+          ? mensaje.content
+          : null;
+
+      mensajes.push({
+        role: 'assistant',
+        content: contenidoAsistente,
+        tool_calls: llamadas,
+        ...(razonamiento ? { reasoning_content: razonamiento } : {}),
+      } as unknown as ChatCompletionMessageParam);
 
       for (const llamada of llamadas) {
         if (llamada.type !== 'function') continue;
@@ -170,8 +185,6 @@ export class OrquestadorAgente {
         const nombre = llamada.function.name;
         const argumentos = this.parsearArgumentos(llamada.function.arguments);
 
-        // Candado adicional: si la UI no otorgo confirmacion humana, la emision
-        // se neutraliza aunque el modelo insista.
         const argumentosEfectivos = this.forzarConfirmacionHumana(
           nombre,
           argumentos,
@@ -190,7 +203,9 @@ export class OrquestadorAgente {
         });
 
         if (nombre === 'validar_maestros_y_controles' && esExitoValidar(resultado)) {
-          if (resultado.ok) { decision = await this.obtenerDecision(resultado.solicitud_id); }
+          if (resultado.ok) {
+            decision = await this.obtenerDecision(resultado.solicitud_id);
+          }
         }
         if (nombre === 'crear_orden_compra_sap' && esExitoCrearOrden(resultado)) {
           ocEmitida = { numero: resultado.numero_oc, idempotente: resultado.idempotente };
@@ -204,7 +219,10 @@ export class OrquestadorAgente {
       }
     }
 
-    // Se agotaron las iteraciones sin respuesta textual util: se sintetiza.
+    if (trazas.length === 0) {
+      throw new Error('Se agotaron las iteraciones sin ejecutar herramientas');
+    }
+
     return {
       respuesta: this.sintetizarRespuesta(trazas, decision, ocEmitida),
       trazas,
@@ -212,6 +230,7 @@ export class OrquestadorAgente {
       propuesta_oc: decision?.propuesta_oc ?? null,
       requiere_confirmacion: decision?.elegible_para_oc === true && ocEmitida === null,
       motor: 'llm',
+      modelo_usado: modelo,
       oc_emitida: ocEmitida,
     };
   }
@@ -258,11 +277,6 @@ export class OrquestadorAgente {
     }
   }
 
-  /**
-   * Neutraliza la emision si no existe confirmacion humana desde la UI.
-   * El esquema `z.literal(true)` hara el resto: la herramienta devolvera
-   * CONFIRMACION_HUMANA_REQUERIDA y el modelo tendra que pedir aprobacion.
-   */
   private forzarConfirmacionHumana(
     nombre: string,
     argumentos: Record<string, unknown>,
@@ -279,7 +293,6 @@ export class OrquestadorAgente {
     };
   }
 
-  /** Evita filtrar datos sensibles en las trazas expuestas a la UI. */
   private sanearEntrada(
     nombre: string,
     argumentos: Record<string, unknown>,
@@ -288,15 +301,6 @@ export class OrquestadorAgente {
     return { ...argumentos, idempotency_key: '[omitida]' };
   }
 
-  // -------------------------------------------------------------------------
-  // Ruta determinista (sin LLM)
-  // -------------------------------------------------------------------------
-
-  /**
-   * Fallback sin LLM: valida la solicitud del contexto y redacta una respuesta
-   * con el resultado de los controles. Garantiza que la UI siempre obtenga el
-   * veredicto y la propuesta de OC aunque el proveedor del modelo este caido.
-   */
   private async rutaDeterminista(
     entrada: EntradaChat,
     motivo: string,
@@ -358,7 +362,6 @@ export class OrquestadorAgente {
     }
   }
 
-  /** Respuesta textual construida a partir de las trazas (sin LLM). */
   private sintetizarRespuesta(
     trazas: readonly TrazaHerramienta[],
     decision: DecisionValidacion | null,
@@ -425,10 +428,6 @@ export class OrquestadorAgente {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Guardas de tipo sobre resultados de herramientas
-// ---------------------------------------------------------------------------
-
 function esFallo(valor: unknown): valor is FalloHerramienta {
   return valor !== null && typeof valor === 'object' && (valor as { ok?: unknown }).ok === false;
 }
@@ -453,9 +452,7 @@ function esExitoCrearOrden(
   );
 }
 
-/** Extrae `sol-00X` del texto libre del usuario, si lo menciona. */
 export function extraerSolicitudId(texto: string): string | null {
   const coincidencia = /\bsol-\d{3}\b/i.exec(texto);
   return coincidencia === null ? null : coincidencia[0].toLowerCase();
 }
-

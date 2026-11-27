@@ -1,0 +1,10 @@
+{
+  "id_correo": "MSG-2026-1112-0208",
+  "de": "julian.david.mora@periferia.com.co",
+  "para": ["compras@periferia.com.co"],
+  "cc": ["carlos.vega@periferia.com.co"],
+  "asunto": "URGENTE - Regularizar compra de consumibles ya recibidos (factura adjunta)",
+  "fecha_envio": "2026-11-12T16:48:00-05:00",
+  "cuerpo": "Buenas tardes.\n\nLes escribo para regularizar una situacion: por la urgencia de la campana, el area comercial recibio los consumibles de impresion directamente del proveedor Suministros Andinos S.A.S. y el proveedor ya emitio factura. Me acabo de dar cuenta de que no tramitamos la orden de compra antes de la entrega.\n\nAdjunto la solicitud de compra, la cotizacion, la aprobacion del centro de costo CC-2001 y la factura del proveedor para que se proceda con la emision de la orden de compra correspondiente.\n\nQuedo atento a las instrucciones para cerrar este caso.\n\nJulian David Mora\nCoordinador de Operaciones Comerciales",
+  "adjuntos": ["solicitud.json", "cotizacion.txt", "aprobacion.json", "factura.txt"]
+}

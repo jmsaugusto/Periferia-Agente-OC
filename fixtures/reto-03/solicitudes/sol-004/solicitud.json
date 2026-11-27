@@ -1,0 +1,35 @@
+{
+  "solicitud_id": "sol-004",
+  "fecha_solicitud": "2026-11-21",
+  "solicitado_por": {
+    "documento": "1017889455",
+    "nombre": "Marcela Uribe",
+    "cargo": "Analista de Servicios Generales",
+    "area": "Servicios Generales"
+  },
+  "centro_costo": "CC-3001",
+  "proveedor_nit": "901234567-4",
+  "moneda": "COP",
+  "indicador_iva": "IV19",
+  "condicion_pago": "CP30",
+  "items": [
+    {
+      "posicion": 10,
+      "material": "SRV-MTO-AA",
+      "descripcion": "Mantenimiento preventivo y correctivo de aire acondicionado tipo split (por equipo)",
+      "cantidad": 12,
+      "unidad": "SRV",
+      "valor_unitario_cop": 480000
+    },
+    {
+      "posicion": 20,
+      "material": "MAT-ASEO-IND",
+      "descripcion": "Kit de insumos de aseo industrial para cierre de ano (jabon, desinfectante, papel)",
+      "cantidad": 1,
+      "unidad": "KIT",
+      "valor_unitario_cop": 2800000
+    }
+  ],
+  "justificacion": "Mantenimiento semestral de los 12 equipos de climatizacion de la sede principal y suministro de insumos de aseo industrial para el cierre de ano. Centro de costo CC-3001.",
+  "requiere_entrega_antes_de": "2026-12-15"
+}

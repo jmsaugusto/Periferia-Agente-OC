@@ -1,0 +1,27 @@
+{
+  "version_maestro": "2026-11-01",
+  "fuente": "SAP S/4HANA - Tabla T052 (extracto simulado)",
+  "condiciones_pago": [
+    {
+      "codigo": "CP00",
+      "descripcion": "Pago de contado (inmediato)",
+      "dias_credito": 0,
+      "dias_vencimiento": 0,
+      "anticipo_porcentaje": 0
+    },
+    {
+      "codigo": "CP15",
+      "descripcion": "Credito a 15 dias",
+      "dias_credito": 15,
+      "dias_vencimiento": 15,
+      "anticipo_porcentaje": 0
+    },
+    {
+      "codigo": "CP30",
+      "descripcion": "Credito a 30 dias",
+      "dias_credito": 30,
+      "dias_vencimiento": 30,
+      "anticipo_porcentaje": 0
+    }
+  ]
+}

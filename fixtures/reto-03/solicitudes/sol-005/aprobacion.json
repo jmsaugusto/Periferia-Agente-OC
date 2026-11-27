@@ -1,0 +1,13 @@
+{
+  "aprobada_por": {
+    "documento": "79456123",
+    "nombre": "Carlos Andres Vega",
+    "cargo": "Gerente Comercial"
+  },
+  "fecha_aprobacion": "2026-11-12",
+  "monto_aprobado_cop": 6426000,
+  "medio": "CORREO",
+  "referencia": "APR-CORREO-2026-11-12-COM-03",
+  "centro_costo": "CC-2001",
+  "observaciones": "Aprobacion posterior a la entrega del material. Se solicita regularizacion documental."
+}

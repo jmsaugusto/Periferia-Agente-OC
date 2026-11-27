@@ -1,0 +1,10 @@
+{
+  "id_correo": "MSG-2026-1120-0877",
+  "de": "paola.rincon@periferia.com.co",
+  "para": ["compras@periferia.com.co"],
+  "cc": ["carlos.vega@periferia.com.co"],
+  "asunto": "SOLICITUD DE COMPRA - Dotacion de puestos para fuerza comercial",
+  "fecha_envio": "2026-11-20T10:15:00-05:00",
+  "cuerpo": "Cordial saludo.\n\nSolicito la compra de 40 sillas ergonomicas y 40 apoyapies para los nuevos puestos de la fuerza comercial (centro de costo CC-2001). Tenemos cotizacion de TecnoInsumos del Norte Ltda. y aprobacion del gerente comercial.\n\nLa dotacion debe quedar instalada antes del arranque de la campana de fin de ano.\n\nGracias,\n\nPaola Rincon\nCoordinadora Comercial",
+  "adjuntos": ["solicitud.json", "cotizacion.txt", "aprobacion.json"]
+}

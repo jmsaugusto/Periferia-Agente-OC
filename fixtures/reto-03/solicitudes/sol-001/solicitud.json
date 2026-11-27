@@ -1,0 +1,35 @@
+{
+  "solicitud_id": "sol-001",
+  "fecha_solicitud": "2026-11-18",
+  "solicitado_por": {
+    "documento": "1015447788",
+    "nombre": "Andres Felipe Gomez",
+    "cargo": "Analista de Infraestructura",
+    "area": "Tecnologia"
+  },
+  "centro_costo": "CC-1001",
+  "proveedor_nit": "900123456-1",
+  "moneda": "COP",
+  "indicador_iva": "IV19",
+  "condicion_pago": "CP30",
+  "items": [
+    {
+      "posicion": 10,
+      "material": "MAT-MON-4K-27",
+      "descripcion": "Monitor 4K 27 pulgadas IPS con altura ajustable",
+      "cantidad": 10,
+      "unidad": "UN",
+      "valor_unitario_cop": 780000
+    },
+    {
+      "posicion": 20,
+      "material": "MAT-DOCK-USBC",
+      "descripcion": "Estacion de acople USB-C 100W con salida DisplayPort y HDMI",
+      "cantidad": 10,
+      "unidad": "UN",
+      "valor_unitario_cop": 220000
+    }
+  ],
+  "justificacion": "Renovacion de 10 puestos de trabajo del area de Tecnologia para la migracion de infraestructura programada. Los equipos actuales superan 5 anos de vida util y no soportan las resoluciones requeridas por las nuevas herramientas corporativas.",
+  "requiere_entrega_antes_de": "2026-11-30"
+}

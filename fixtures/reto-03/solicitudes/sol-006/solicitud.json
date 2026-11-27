@@ -1,0 +1,35 @@
+{
+  "solicitud_id": "sol-006",
+  "fecha_solicitud": "2026-11-06",
+  "solicitado_por": {
+    "documento": "1032455667",
+    "nombre": "Tatiana Bedoya",
+    "cargo": "Coordinadora de Infraestructura",
+    "area": "Tecnologia"
+  },
+  "centro_costo": "CC-1001",
+  "proveedor_nit": "900456789-2",
+  "moneda": "COP",
+  "indicador_iva": "IV05",
+  "condicion_pago": "CP30",
+  "items": [
+    {
+      "posicion": 10,
+      "material": "SRV-ADEC-ELEC",
+      "descripcion": "Adecuacion electrica de circuito dedicado y tablero de proteccion para cuarto de comunicaciones",
+      "cantidad": 1,
+      "unidad": "SRV",
+      "valor_unitario_cop": 3200000
+    },
+    {
+      "posicion": 20,
+      "material": "MAT-UPS-3KVA",
+      "descripcion": "UPS online 3 kVA con banco de baterias externo para rack",
+      "cantidad": 1,
+      "unidad": "UN",
+      "valor_unitario_cop": 1400000
+    }
+  ],
+  "justificacion": "Adecuaciones electricas y respaldo de energia (UPS) para el cuarto de comunicaciones de Tecnologia. Trabajos ejecutados con caracter de urgencia operativa antes de la emision de la orden de compra.",
+  "requiere_entrega_antes_de": "2026-11-07"
+}

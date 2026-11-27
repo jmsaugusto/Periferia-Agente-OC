@@ -1,0 +1,13 @@
+{
+  "aprobada_por": {
+    "documento": "79456123",
+    "nombre": "Carlos Andres Vega",
+    "cargo": "Gerente Comercial"
+  },
+  "fecha_aprobacion": "2026-11-20",
+  "monto_aprobado_cop": 31654000,
+  "medio": "CORREO",
+  "referencia": "APR-CORREO-2026-11-20-COM-07",
+  "centro_costo": "CC-2001",
+  "observaciones": "Aprobacion otorgada por correo electronico a las 11:40 del 2026-11-20, con copia a Compras. Rubro 5204-DOTACION-COMERCIAL."
+}

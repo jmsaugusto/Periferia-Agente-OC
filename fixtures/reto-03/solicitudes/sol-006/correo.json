@@ -1,0 +1,10 @@
+{
+  "id_correo": "MSG-2026-1106-0114",
+  "de": "tatiana.bedoya@periferia.com.co",
+  "para": ["compras@periferia.com.co"],
+  "cc": ["laura.restrepo@periferia.com.co"],
+  "asunto": "Caso por regularizar - Adecuaciones electricas ya ejecutadas (factura adjunta)",
+  "fecha_envio": "2026-11-06T11:22:00-05:00",
+  "cuerpo": "Buen dia.\n\nReporto un caso para regularizacion: por necesidades de la operacion se ejecutaron las adecuaciones electricas y se instalaron las UPS del cuarto de comunicaciones del area de Tecnologia (CC-1001). El proveedor TecnoInsumos del Norte Ltda. ya presto el servicio y emitio factura el 05 de noviembre.\n\nEnvio solicitud, cotizacion, aprobacion de la jefatura y la factura para que Compras proceda con la orden de compra.\n\nAgradezco su orientacion sobre el procedimiento aplicable.\n\nTatiana Bedoya\nCoordinadora de Infraestructura",
+  "adjuntos": ["solicitud.json", "cotizacion.txt", "aprobacion.json", "factura.txt"]
+}

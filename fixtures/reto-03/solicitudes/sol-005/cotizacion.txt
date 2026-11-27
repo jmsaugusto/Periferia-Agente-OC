@@ -1,0 +1,35 @@
+SUMINISTROS ANDINOS S.A.S.
+NIT: 900123456-1
+Calle 93 No. 15-20, Oficina 501 - Bogota D.C., Colombia
+Tel: (+57) 601 745 8890 | comercial@suministrosandinos.com.co
+
+==========================================================================
+COTIZACION No. COT-2026-11755
+==========================================================================
+Fecha de emision : 2026-11-10
+Cliente          : PERIFERIA S.A.S. - NIT 901.400.222-7
+Contacto         : Julian David Mora (Comercial)
+Referencia       : Solicitud de compra sol-005
+Validez          : 30 dias calendario (vence 2026-12-10)
+Condicion de pago: Credito a 30 dias
+Moneda           : COP (Peso colombiano)
+==========================================================================
+No.  DESCRIPCION                                         CANT   V.UNITARIO        V.TOTAL
+--------------------------------------------------------------------------
+10   Toner compatible HP 26A negro, 3100 paginas         15     285,000.00    4,275,000.00
+20   Resma papel bond carta 75 g, 500 hojas              50      22,500.00    1,125,000.00
+==========================================================================
+                                             SUBTOTAL             5,400,000.00
+                                             IVA 19%              1,026,000.00
+                                             --------------------------------
+                                             TOTAL A PAGAR        6,426,000.00
+==========================================================================
+
+Observaciones:
+- Despacho inmediato por acuerdo comercial de suministro continuo.
+- Entrega en bodega del cliente dentro de las 24 horas siguientes.
+- Pago a 30 dias desde la fecha de facturacion.
+
+Atentamente,
+Marcela Ospina
+Ejecutiva Comercial - Suministros Andinos S.A.S.

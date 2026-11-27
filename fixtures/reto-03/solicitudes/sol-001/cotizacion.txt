@@ -1,0 +1,36 @@
+SUMINISTROS ANDINOS S.A.S.
+NIT: 900123456-1
+Calle 93 No. 15-20, Oficina 501 - Bogota D.C., Colombia
+Tel: (+57) 601 745 8890 | comercial@suministrosandinos.com.co
+
+==========================================================================
+COTIZACION No. COT-2026-11842
+==========================================================================
+Fecha de emision : 2026-11-17
+Cliente          : PERIFERIA S.A.S. - NIT 901.400.222-7
+Contacto         : Andres Felipe Gomez (Tecnologia)
+Referencia       : Solicitud de compra sol-001
+Validez          : 30 dias calendario (vence 2026-12-17)
+Condicion de pago: Credito a 30 dias
+Moneda           : COP (Peso colombiano)
+==========================================================================
+No.  DESCRIPCION                                         CANT   V.UNITARIO        V.TOTAL
+--------------------------------------------------------------------------
+10   Monitor 4K 27" IPS con altura ajustable              10     780,000.00    7,800,000.00
+20   Estacion de acople USB-C 100W DisplayPort/HDMI         10     220,000.00    2,200,000.00
+==========================================================================
+                                             SUBTOTAL            10,000,000.00
+                                             IVA 19%              1,900,000.00
+                                             --------------------------------
+                                             TOTAL A PAGAR       11,900,000.00
+==========================================================================
+
+Observaciones:
+- Precios en pesos colombianos, no incluyen fletes fuera del perimetro urbano de Bogota.
+- Entrega estimada: 5 dias habiles despues de la orden de compra.
+- Garantia: 36 meses directa con el fabricante.
+- Para aceptacion formal cite el numero de cotizacion en la orden de compra.
+
+Atentamente,
+Marcela Ospina
+Ejecutiva Comercial - Suministros Andinos S.A.S.

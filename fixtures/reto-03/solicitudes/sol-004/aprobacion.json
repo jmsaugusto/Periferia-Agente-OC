@@ -1,0 +1,13 @@
+{
+  "aprobada_por": {
+    "documento": "52988741",
+    "nombre": "Diana Carolina Perez",
+    "cargo": "Coordinadora de Servicios Generales"
+  },
+  "fecha_aprobacion": "2026-11-21",
+  "monto_aprobado_cop": 10186400,
+  "medio": "SAP_WORKFLOW",
+  "referencia": "WF-APR-2026-004561",
+  "centro_costo": "CC-3001",
+  "observaciones": "Aprobacion registrada por la lider del centro de costo CC-3001 con cargo al rubro 5135-MTO-INFRA. Nota del auditor: el monto supera el tope de aprobacion delegado del centro de costo, requiere visto bueno del nivel superior."
+}

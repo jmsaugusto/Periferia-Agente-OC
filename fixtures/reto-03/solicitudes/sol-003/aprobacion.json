@@ -1,0 +1,13 @@
+{
+  "aprobada_por": {
+    "documento": "1020456789",
+    "nombre": "Laura Marcela Restrepo",
+    "cargo": "Jefe de Tecnologia"
+  },
+  "fecha_aprobacion": "2026-11-19",
+  "monto_aprobado_cop": 4069800,
+  "medio": "SAP_WORKFLOW",
+  "referencia": "WF-APR-2026-004530",
+  "centro_costo": "CC-1001",
+  "observaciones": "Aprobado con cargo al rubro 5110-PAPELERIA del periodo 2026-11."
+}

@@ -1,0 +1,39 @@
+TECNOINSUMOS DEL NORTE LTDA.
+NIT: 900456789-2
+Cra. 53 No. 79-140, Bodega 12 - Barranquilla, Atlantico
+Tel: (+57) 605 360 1122 | facturacion@tecnoinsumosnorte.com
+Regimen comun - Autorizacion de facturacion electronica No. 18764009876543
+
+==========================================================================
+FACTURA ELECTRONICA DE VENTA No. FV-TIN-2026-0019877
+==========================================================================
+Fecha de emision : 2026-11-05
+Hora de emision  : 17:41:09 -05:00
+CUFE             : 7b2e9d1c4a8f6035be71c2d4a6f8091b3c5d7e9f1a2b4c6d8e0f1a3b5c7d9e0f
+Cliente          : PERIFERIA S.A.S. - NIT 901.400.222-7
+Direccion        : Cra. 43A No. 1-50 - Medellin, Antioquia
+Orden de compra   : NO REGISTRADA AL MOMENTO DE LA EMISION
+Condicion de pago: Credito a 30 dias (vence 2026-12-05)
+Medio de pago    : Transferencia bancaria
+Moneda           : COP (Peso colombiano)
+==========================================================================
+No.  DESCRIPCION                                         CANT   V.UNITARIO        V.TOTAL
+--------------------------------------------------------------------------
+10   Adecuacion electrica circuito dedicado y tablero     1   3,200,000.00    3,200,000.00
+20   UPS online 3 kVA con banco de baterias externo        1   1,400,000.00    1,400,000.00
+==========================================================================
+                                             SUBTOTAL             4,600,000.00
+                                             IVA 5%                 230,000.00
+                                             --------------------------------
+                                             TOTAL A PAGAR        4,830,000.00
+==========================================================================
+
+Observaciones:
+- Servicio ejecutado y recibido a satisfaccion el 2026-11-04 (acta ACT-2026-3310).
+- Factura emitida sin referencia de orden de compra del cliente.
+- Tarifa de IVA del 5% aplicada segun clasificacion del bien facturado.
+- Documento generado por el sistema de facturacion electronica del proveedor.
+
+Atentamente,
+Departamento de Facturacion - TecnoInsumos del Norte Ltda.
+facturacion@tecnoinsumosnorte.com

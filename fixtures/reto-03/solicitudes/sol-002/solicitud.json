@@ -1,0 +1,35 @@
+{
+  "solicitud_id": "sol-002",
+  "fecha_solicitud": "2026-11-20",
+  "solicitado_por": {
+    "documento": "52887441",
+    "nombre": "Paola Andrea Rincon",
+    "cargo": "Coordinadora Comercial",
+    "area": "Comercial y Mercadeo"
+  },
+  "centro_costo": "CC-2001",
+  "proveedor_nit": "900456789-2",
+  "moneda": "COP",
+  "indicador_iva": "IV19",
+  "condicion_pago": "CP15",
+  "items": [
+    {
+      "posicion": 10,
+      "material": "MAT-SILLA-ERG",
+      "descripcion": "Silla ergonomica malla con soporte lumbar y apoyabrazos 4D",
+      "cantidad": 40,
+      "unidad": "UN",
+      "valor_unitario_cop": 520000
+    },
+    {
+      "posicion": 20,
+      "material": "MAT-APOYA-PIES",
+      "descripcion": "Apoyapies ergonomico ajustable en altura, base antideslizante",
+      "cantidad": 40,
+      "unidad": "UN",
+      "valor_unitario_cop": 145000
+    }
+  ],
+  "justificacion": "Dotacion de 40 puestos de trabajo para la fuerza comercial que ingresa en diciembre. Centro de costo CC-2001, campana de fin de ano.",
+  "requiere_entrega_antes_de": "2026-12-05"
+}

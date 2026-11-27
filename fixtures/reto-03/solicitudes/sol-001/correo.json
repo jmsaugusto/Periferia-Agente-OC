@@ -1,0 +1,10 @@
+{
+  "id_correo": "MSG-2026-1118-0431",
+  "de": "andres.felipe.gomez@periferia.com.co",
+  "para": ["compras@periferia.com.co"],
+  "cc": ["laura.restrepo@periferia.com.co"],
+  "asunto": "SOLICITUD DE COMPRA - Implementos para el equipo de tecnologia",
+  "fecha_envio": "2026-11-18T08:42:00-05:00",
+  "cuerpo": "Buen dia, equipo de Compras.\n\nAdjunto la solicitud para renovar 10 puestos de trabajo del area de Tecnologia: monitores 4K y estaciones de acople (docking). Ya tenemos la cotizacion de Suministros Andinos S.A.S. y la aprobacion de la jefatura del centro de costo CC-1001.\n\nNecesitamos recibir el material antes del cierre de mes para la migracion de infraestructura, por favor priorizar la emision de la orden de compra.\n\nQuedo atento.\n\nAndres Felipe Gomez\nAnalista de Infraestructura - Tecnologia",
+  "adjuntos": ["solicitud.json", "cotizacion.txt", "aprobacion.json"]
+}

@@ -1,5 +1,5 @@
 ﻿/**
- * Orquestador del agente de compras (ciclo de Tool Calling con fallback multi-modelo).
+ * Orquestador del agente de compras (ciclo de Tool Calling con fallback multi-modelo y observabilidad enriquecida).
  */
 
 import { readFile } from 'node:fs/promises';
@@ -94,19 +94,27 @@ export class OrquestadorAgente {
     const errores: string[] = [];
 
     for (const modelo of this.modelosCandidatos) {
+      const inicioModelo = Date.now();
       try {
         return await this.cicloToolCalling(entrada, modelo);
       } catch (error) {
-        const detalle = error instanceof Error ? error.message.slice(0, 160) : 'desconocido';
-        errores.push(`${modelo} (${detalle})`);
+        const diag = extraerDiagnosticoError(error);
+        const duracionMs = Date.now() - inicioModelo;
+        errores.push(`${modelo} (${diag.resumen})`);
         logger.warn('Modelo LLM fallo; saltando al siguiente candidato', {
+          componente: 'OrquestadorAgente',
+          operacion: 'chatear',
           modelo_fallido: modelo,
-          motivo: detalle,
+          duracion_ms: duracionMs,
+          clasificacion: duracionMs < 2000 ? 'contrato_o_payload' : 'timeout_o_latencia',
+          ...diag.campos,
         });
       }
     }
 
     logger.error('Todos los modelos LLM fallaron; se degrada a ruta determinista', {
+      componente: 'OrquestadorAgente',
+      operacion: 'chatear',
       intentos: errores,
     });
     return this.rutaDeterminista(entrada, 'El modelo no respondio correctamente.');
@@ -130,16 +138,31 @@ export class OrquestadorAgente {
     let ocEmitida: RespuestaAgente['oc_emitida'] = null;
 
     for (let iteracion = 0; iteracion < this.contenedor.config.maxToolIterations; iteracion += 1) {
-      const respuesta = await cliente.chat.completions.create(
-        {
-          model: modelo,
-          messages: mensajes,
-          tools: TOOLS_OPENAI as unknown as ChatCompletionTool[],
-          temperature: 0.1,
-          max_tokens: 4096,
-        },
-        { signal: AbortSignal.timeout(this.contenedor.config.llmTimeoutMs) },
-      );
+      const inicioLlamada = Date.now();
+      let respuesta;
+      try {
+        respuesta = await cliente.chat.completions.create(
+          {
+            model: modelo,
+            messages: mensajes,
+            tools: TOOLS_OPENAI as unknown as ChatCompletionTool[],
+            temperature: 0.1,
+            max_tokens: 4096,
+          },
+          { signal: AbortSignal.timeout(this.contenedor.config.llmTimeoutMs) },
+        );
+      } catch (error) {
+        const diag = extraerDiagnosticoError(error);
+        logger.warn('Fallo llamada HTTP al proveedor LLM', {
+          componente: 'OrquestadorAgente',
+          operacion: 'cicloToolCalling',
+          modelo,
+          iteracion: iteracion + 1,
+          duracion_ms: Date.now() - inicioLlamada,
+          ...diag.campos,
+        });
+        throw error;
+      }
 
       const eleccion = respuesta.choices[0];
       if (eleccion === undefined) {
@@ -163,7 +186,7 @@ export class OrquestadorAgente {
             oc_emitida: ocEmitida,
           };
         }
-        throw new Error('El modelo devolvio contenido vacio sin tool_calls');
+        throw new Error(`El modelo devolvio contenido vacio sin tool_calls (iteracion ${iteracion + 1})`);
       }
 
       const razonamiento = (mensaje as unknown as { reasoning_content?: string }).reasoning_content;
@@ -426,6 +449,44 @@ export class OrquestadorAgente {
 
     return lineas.join('\n').trim();
   }
+}
+
+function extraerDiagnosticoError(error: unknown): {
+  readonly resumen: string;
+  readonly campos: Record<string, unknown>;
+} {
+  if (error === null || typeof error !== 'object') {
+    return { resumen: String(error).slice(0, 160), campos: { detalle: String(error).slice(0, 500) } };
+  }
+  const err = error as {
+    name?: unknown;
+    message?: unknown;
+    status?: unknown;
+    code?: unknown;
+    request_id?: unknown;
+    error?: unknown;
+  };
+  const status = typeof err.status === 'number' ? err.status : undefined;
+  const code = typeof err.code === 'string' ? err.code : undefined;
+  const requestId = typeof err.request_id === 'string' ? err.request_id : undefined;
+  const cuerpoCrudo =
+    err.error !== undefined
+      ? typeof err.error === 'string'
+        ? err.error
+        : JSON.stringify(err.error)
+      : undefined;
+  const mensaje = typeof err.message === 'string' ? err.message : 'Error desconocido';
+
+  return {
+    resumen: `${status !== undefined ? `HTTP ${status} - ` : ''}${mensaje.slice(0, 140)}`,
+    campos: {
+      error_tipo: typeof err.name === 'string' ? err.name : 'Error',
+      ...(status !== undefined ? { http_status: status } : {}),
+      ...(code !== undefined ? { error_code: code } : {}),
+      ...(requestId !== undefined ? { upstream_request_id: requestId } : {}),
+      detalle_sanitizado: (cuerpoCrudo ?? mensaje).slice(0, 500),
+    },
+  };
 }
 
 function esFallo(valor: unknown): valor is FalloHerramienta {

@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agente de Órdenes de Compra · SAP Simulado (Reto 3)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'] },
+        },
+      },
+    };
+  </script>
+  <style type="text/tailwindcss">
+    @layer components {
+      .card { @apply rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900; }
+      .btn-primario { @apply inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50; }
+      .btn-exito { @apply inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:cursor-not-allowed disabled:opacity-50; }
+      .btn-peligro { @apply inline-flex items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-red-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:cursor-not-allowed disabled:opacity-50; }
+      .btn-borde { @apply inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800; }
+      .btn-borde-rojo { @apply inline-flex items-center justify-center gap-2 rounded-lg border border-red-300 px-4 py-2.5 text-sm font-semibold text-red-700 transition hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-red-500/40 dark:text-red-300 dark:hover:bg-red-500/10; }
+      .btn-fantasma { @apply inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-slate-800 dark:hover:text-slate-200; }
+      .input { @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm transition focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100; }
+      .chip { @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold; }
+      .etiqueta { @apply text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400; }
+      .acordeon { @apply rounded-lg border border-slate-200 bg-slate-50/60 dark:border-slate-700 dark:bg-slate-800/40; }
+      .resumen-acordeon { @apply flex w-full cursor-pointer select-none items-center gap-2 px-3 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300; }
+      .pre-json { @apply max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md bg-slate-950/95 p-3 text-[11px] leading-relaxed text-emerald-200 dark:bg-black/60; }
+    }
+  </style>
+  <style>
+    html { color-scheme: light; }
+    html.dark { color-scheme: dark; }
+    .oculto-suave { opacity: 0; pointer-events: none; }
+    #progreso-barra { transition: opacity 0.2s ease; }
+    .barra-animada { animation: deslizar 1.1s ease-in-out infinite; }
+    @keyframes deslizar { 0% { left: -40%; } 100% { left: 100%; } }
+    details > summary { list-style: none; }
+    details > summary::-webkit-details-marker { display: none; }
+    details[open] > summary .chevron { transform: rotate(180deg); }
+    .chevron { transition: transform 0.15s ease; }
+    .mensaje { animation: aparecer 0.18s ease-out; }
+    @keyframes aparecer { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+    .scrollbar-fino::-webkit-scrollbar { width: 8px; height: 8px; }
+    .scrollbar-fino::-webkit-scrollbar-thumb { background: rgb(148 163 184 / 0.5); border-radius: 8px; }
+    .scrollbar-fino::-webkit-scrollbar-track { background: transparent; }
+    .pre-json::-webkit-scrollbar { width: 8px; height: 8px; }
+    .pre-json::-webkit-scrollbar-thumb { background: rgb(52 211 153 / 0.35); border-radius: 8px; }
+    .pre-json::-webkit-scrollbar-track { background: transparent; }
+    .toast { animation: aparecer 0.2s ease-out; }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 font-sans text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-100">
+
+<div class="mx-auto flex min-h-screen max-w-[1700px] flex-col p-4 lg:p-6">
+
+  <!-- ======================= ENCABEZADO ======================= -->
+  <header class="card mb-5 flex flex-wrap items-center justify-between gap-3 p-4">
+    <div class="flex items-center gap-3">
+      <div class="flex h-10 w-10 items-center justify-center rounded-lg bg-indigo-600 text-lg text-white shadow-sm">🛒</div>
+      <div>
+        <h1 class="text-base font-bold leading-tight">Agente de Órdenes de Compra</h1>
+        <p class="text-xs text-slate-500 dark:text-slate-400">Reto 3 · SAP simulado · Confirmación humana obligatoria</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <span id="badge-llm" class="chip bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">Estado: verificando…</span>
+      <button id="btn-tema" class="btn-fantasma" title="Cambiar tema claro/oscuro">🌙</button>
+      <button id="btn-refrescar" class="btn-borde" title="Recargar bandeja y expediente">↻ Refrescar</button>
+    </div>
+  </header>
+
+  <!-- Barra de progreso global (toda petición al backend la activa) -->
+  <div id="progreso-barra" class="oculto-suave -mt-3 mb-3">
+    <div class="h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+      <div class="barra-animada relative h-full w-2/5 rounded-full bg-indigo-600"></div>
+    </div>
+    <p id="progreso-texto" class="mt-1.5 flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+      <svg class="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path></svg>
+      <span>Procesando…</span>
+    </p>
+  </div>
+
+  <!-- ======================= LAYOUT DE 3 COLUMNAS ======================= -->
+  <div class="grid flex-1 gap-5 lg:grid-cols-[340px_minmax(0,1fr)_minmax(0,1fr)]">
+
+
+    <!-- ================= COLUMNA 1: BANDEJA ================= -->
+    <section class="card flex h-fit flex-col p-5 lg:sticky lg:top-6">
+      <div class="mb-3 flex items-center justify-between">
+        <h2 class="text-sm font-bold">Bandeja de solicitudes</h2>
+        <span id="bandeja-total" class="chip bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">0</span>
+      </div>
+
+      <!-- Carga / vacío / lista -->
+      <div id="bandeja-cargando" class="py-8 text-center text-sm text-slate-500">
+        <svg class="mx-auto h-6 w-6 animate-spin text-indigo-600" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path></svg>
+        <p class="mt-2">Cargando bandeja…</p>
+      </div>
+      <div id="bandeja-vacia" class="hidden py-8 text-center">
+        <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-2xl dark:bg-slate-800">📭</div>
+        <p class="mt-3 text-sm font-semibold">Sin solicitudes</p>
+        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">No hay solicitudes de compra en la bandeja.</p>
+        <button id="btn-bandeja-reintentar" class="btn-borde mt-4">Reintentar</button>
+      </div>
+      <ul id="bandeja-lista" class="hidden space-y-2"></ul>
+      <button id="btn-bandeja-mas" class="btn-borde mt-3 hidden">Cargar más</button>
+    </section>
+
+    <!-- ================= COLUMNA 2: DETALLE / EXPEDIENTE + CONTROLES ================= -->
+    <section class="flex flex-col gap-5">
+
+      <!-- Detalle de la solicitud -->
+      <div id="detalle-card" class="card p-5">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-bold">Detalle de la solicitud</h2>
+            <p id="detalle-subtitulo" class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Selecciona una solicitud de la bandeja para ver su expediente.</p>
+          </div>
+          <span id="detalle-estado" class="chip bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">—</span>
+        </div>
+
+        <!-- Estado vacío accionable -->
+        <div id="detalle-vacio" class="py-10 text-center">
+          <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-2xl dark:bg-slate-800">🗂️</div>
+          <p class="mt-3 text-sm font-semibold">Ninguna solicitud seleccionada</p>
+          <p class="mx-auto mt-1 max-w-sm text-xs text-slate-500 dark:text-slate-400">Elige una solicitud en la bandeja para inspeccionar su expediente y ejecutar los controles deterministas.</p>
+          <button id="btn-detalle-reintentar" class="btn-borde mt-4 hidden">Reintentar</button>
+        </div>
+
+        <!-- Contenido -->
+        <div id="detalle-contenido" class="mt-4 hidden">
+          <div class="mb-4 grid gap-3 sm:grid-cols-2">
+            <div class="rounded-lg bg-slate-50 p-3 dark:bg-slate-800/60">
+              <p class="etiqueta">Proveedor</p>
+              <p id="detalle-proveedor" class="mt-0.5 text-sm font-semibold">—</p>
+              <p id="detalle-proveedor-nit" class="text-xs text-slate-500 dark:text-slate-400">—</p>
+            </div>
+            <div class="rounded-lg bg-slate-50 p-3 dark:bg-slate-800/60">
+              <p class="etiqueta">Centro de costo</p>
+              <p id="detalle-centro" class="mt-0.5 text-sm font-semibold">—</p>
+              <p id="detalle-centro-nombre" class="text-xs text-slate-500 dark:text-slate-400">—</p>
+            </div>
+            <div class="rounded-lg bg-slate-50 p-3 dark:bg-slate-800/60">
+              <p class="etiqueta">Solicitante</p>
+              <p id="detalle-solicitante" class="mt-0.5 text-sm font-semibold">—</p>
+              <p id="detalle-fecha" class="text-xs text-slate-500 dark:text-slate-400">—</p>
+            </div>
+            <div class="rounded-lg bg-slate-50 p-3 dark:bg-slate-800/60">
+              <p class="etiqueta">Total cotizado</p>
+              <p id="detalle-total" class="mt-0.5 text-sm font-semibold">—</p>
+              <p id="detalle-iva" class="text-xs text-slate-500 dark:text-slate-400">—</p>
+            </div>
+          </div>
+          <details class="acordeon">
+            <summary class="resumen-acordeon">
+              <svg class="chevron h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.06l3.71-3.83a.75.75 0 111.08 1.04l-4.25 4.39a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clip-rule="evenodd"/></svg>
+              Expediente documental (correo, cotización, aprobación, factura)
+            </summary>
+            <div class="px-3 pb-3">
+              <div id="detalle-documentos" class="space-y-2"></div>
+            </div>
+          </details>
+        </div>
+      </div>
+      <!-- Controles C01..C10 -->
+      <div id="controles-card" class="card p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-bold">Controles deterministas C01–C10</h2>
+            <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Validación contra los maestros SAP simulados. Única fuente de verdad para emitir la OC.</p>
+          </div>
+          <button id="btn-validar" class="btn-primario" disabled>▶ Ejecutar controles</button>
+        </div>
+        <p id="controles-hint" class="mt-3 rounded-lg bg-indigo-50 px-3 py-2 text-xs text-indigo-800 dark:bg-indigo-500/10 dark:text-indigo-200">Se ejecutan automáticamente al abrir una solicitud; también puedes relanzarlos manualmente.</p>
+        <div id="controles-lista" class="mt-4 space-y-2"></div>
+      </div>
+    </section>
+    <!-- ================= COLUMNA 3: CHAT DEL AGENTE + CONFIRMACIÓN HUMANA ================= -->
+    <section class="flex flex-col gap-5">
+
+      <!-- Banner de decisión humana -->
+      <div id="confirmar-banner" class="card hidden border-l-4 border-indigo-500 p-5">
+        <div class="flex items-start gap-3">
+          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-lg dark:bg-indigo-500/20">🧑‍⚖️</div>
+          <div class="min-w-0">
+            <h2 class="text-sm font-bold">Confirmación humana requerida</h2>
+            <p id="confirmar-texto" class="mt-1 text-xs text-slate-600 dark:text-slate-300">—</p>
+            <div class="mt-4 flex flex-wrap gap-2">
+              <button id="btn-aprobar" class="btn-exito">✔ Aprobar y Emitir OC</button>
+              <button id="btn-rechazar" class="btn-borde-rojo">✖ Rechazar</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Chat -->
+      <div class="card flex flex-col p-5">
+        <div class="mb-3 flex items-center justify-between">
+          <h2 class="text-sm font-bold">Chat con el agente</h2>
+          <span id="chat-motor" class="chip bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">—</span>
+        </div>
+        <div id="chat-mensajes" class="scrollbar-fino -mx-1 flex max-h-[430px] min-h-[220px] flex-col gap-3 overflow-y-auto px-1 py-1">
+          <!-- Estado vacío accionable del chat -->
+          <div id="chat-vacio" class="my-auto py-8 text-center">
+            <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-2xl dark:bg-slate-800">💬</div>
+            <p class="mt-3 text-sm font-semibold">Habla con el agente de compras</p>
+            <p class="mx-auto mt-1 max-w-xs text-xs text-slate-500 dark:text-slate-400">Pregunta por una solicitud (ej. «valida sol-001») o pulsa un ejemplo:</p>
+            <div class="mt-3 flex flex-wrap justify-center gap-2">
+              <button data-pregunta="Valida la solicitud sol-001 y dime si puedo emitir la OC" class="btn-borde text-xs">Validar sol-001</button>
+              <button data-pregunta="Muéstrame las solicitudes de la bandeja" class="btn-borde text-xs">Ver bandeja</button>
+            </div>
+          </div>
+        </div>
+        <form id="chat-form" class="mt-4 flex gap-2">
+          <input id="chat-input" class="input" type="text" autocomplete="off" maxlength="4000" placeholder="Escribe un mensaje para el agente…" />
+          <button id="chat-enviar" type="submit" class="btn-primario">Enviar</button>
+        </form>
+        <p class="mt-2 text-[11px] text-slate-400 dark:text-slate-500">El agente no puede emitir una OC sin tu confirmación explícita: pulsa «Aprobar y Emitir OC» para autorizar la emisión en SAP.</p>
+      </div>
+
+      <!-- Acordeón de trazas de tool calls -->
+      <details class="acordeon">
+        <summary class="resumen-acordeon">
+          <svg class="chevron h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.06l3.71-3.83a.75.75 0 111.08 1.04l-4.25 4.39a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clip-rule="evenodd"/></svg>
+          Trazas de tool calls de la última respuesta (<span id="trazas-contador">0</span>)
+        </summary>
+        <div id="trazas-contenedor" class="space-y-2 px-3 pb-3">
+          <p class="px-1 py-2 text-xs text-slate-400 dark:text-slate-500">Aún no hay trazas: envía un mensaje al agente.</p>
+        </div>
+      </details>
+    </section>
+  </div>
+  <footer class="mt-6 text-center text-[11px] text-slate-400 dark:text-slate-500">
+    Periferia · Reto 3 — Agente conversacional de órdenes de compra sobre SAP simulado · Arquitectura hexagonal · Sin confirmación humana no hay emisión.
+  </footer>
+</div>
+
+<!-- ======================= MODAL DE CONFIRMACIÓN CRÍTICA ======================= -->
+<div id="modal-fondo" class="fixed inset-0 z-40 hidden bg-slate-900/50 backdrop-blur-sm"></div>
+<div id="modal-confirmacion" class="fixed inset-0 z-50 hidden items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
+  <div class="card w-full max-w-md p-6 shadow-2xl">
+    <h3 id="modal-titulo" class="text-base font-bold">Confirmar acción</h3>
+    <p id="modal-texto" class="mt-2 text-sm text-slate-600 dark:text-slate-300">—</p>
+
+    <div id="modal-campo-motivo" class="mt-4 hidden">
+      <label for="modal-motivo" class="etiqueta">Motivo del rechazo (obligatorio)</label>
+      <textarea id="modal-motivo" rows="3" class="input mt-1" maxlength="500" placeholder="Ej. Fuera de presupuesto del rubro asignado"></textarea>
+      <p id="modal-error" class="mt-1 hidden text-xs font-medium text-red-600 dark:text-red-400">El motivo debe tener al menos 3 caracteres.</p>
+    </div>
+
+    <div class="mt-3 rounded-lg bg-slate-50 p-3 dark:bg-slate-800/60">
+      <label class="etiqueta" for="modal-confirmador">Confirmado por</label>
+      <input id="modal-confirmador" class="input mt-1" type="text" maxlength="120" placeholder="Nombre o documento del aprobador" />
+    </div>
+
+    <div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      <button id="modal-cancelar" class="btn-borde">Cancelar (Esc)</button>
+      <button id="modal-confirmar" class="btn-exito">Confirmar (Enter)</button>
+    </div>
+  </div>
+</div>
+
+<!-- ======================= ZONA DE TOASTS ======================= -->
+<div id="toasts" class="pointer-events-none fixed bottom-4 right-4 z-[60] flex w-80 flex-col gap-2"></div>
+<!-- ======================= LOGICA DE LA VISTA ======================= -->
+<script>
+  'use strict';
+
+  // ------------------------------ Utilidades ------------------------------
+  const $ = (id) => document.getElementById(id);
+
+  const formatearCop = (valor) =>
+    new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 })
+      .format(Number.isFinite(valor) ? valor : 0);
+
+  const escapeHtml = (texto) =>
+    String(texto ?? '').replace(/[&<>"']/g, (caracter) => (
+      { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[caracter]
+    ));
+
+  const ESTADOS_PROCESO = {
+    PENDIENTE_VALIDACION: { texto: 'Pendiente', clases: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' },
+    LISTO_PARA_OC: { texto: 'Lista para OC', clases: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' },
+    OC_EMITIDA: { texto: 'OC emitida', clases: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300' },
+    RECHAZADA: { texto: 'Rechazada', clases: 'bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300' },
+    ESCALADA: { texto: 'Escalada', clases: 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300' },
+    BLOQUEADA_COMPLIANCE: { texto: 'Compliance', clases: 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300' },
+  };
+
+  const ESTADOS_CONTROL = {
+    OK: { chip: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300', icono: '✔', borde: 'border-l-4 border-emerald-400' },
+    FALLA: { chip: 'bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300', icono: '✘', borde: 'border-l-4 border-red-400' },
+    ADVERTENCIA: { chip: 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300', icono: '⚠', borde: 'border-l-4 border-amber-400' },
+    NO_APLICA: { chip: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400', icono: '—', borde: 'border-l-4 border-slate-300 dark:border-slate-700' },
+  };
+
+  const ESTILOS_VEREDICTO = {
+    LISTO_PARA_OC: 'bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-200',
+    RECHAZADO: 'bg-red-50 text-red-800 dark:bg-red-500/10 dark:text-red-200',
+    ESCALADO: 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200',
+    BLOQUEO_DESVIO_PROCESO: 'bg-rose-50 text-rose-800 dark:bg-rose-500/10 dark:text-rose-200',
+  };
+
+  // ------------------------------ Estado global ------------------------------
+  const estado = {
+    seleccion: null,      // solicitud abierta en el panel central
+    decision: null,       // ultima DecisionValidacion recibida
+    historial: [],        // historial del chat (stateless: viaja en cada peticion)
+    nextCursor: null,     // cursor de paginacion de la bandeja
+    confirmador: '',      // ultimo aprobador usado (recordatorio de UX)
+    estadosBandeja: {},   // solicitud_id -> estado_proceso
+  };
+
+  // ------------------------------ Progreso global ------------------------------
+  let peticionesActivas = 0;
+
+  function progresoIniciar(texto) {
+    peticionesActivas += 1;
+    const parrafo = $('progreso-texto');
+    parrafo.lastElementChild.textContent = texto ?? 'Procesando…';
+    $('progreso-barra').classList.remove('oculto-suave');
+  }
+
+  function progresoTerminar() {
+    peticionesActivas = Math.max(0, peticionesActivas - 1);
+    if (peticionesActivas === 0) $('progreso-barra').classList.add('oculto-suave');
+  }
+
+  async function llamarApi(ruta, opciones = {}, textoProgreso) {
+    progresoIniciar(textoProgreso);
+    try {
+      const respuesta = await fetch(ruta, { headers: { 'content-type': 'application/json' }, ...opciones });
+      const cuerpo = await respuesta.json().catch(() => null);
+      if (!respuesta.ok || (cuerpo && cuerpo.ok === false)) {
+        const error = new Error(cuerpo?.mensaje ?? `Error HTTP ${respuesta.status}`);
+        error.codigo = cuerpo?.codigo ?? 'ERROR_HTTP';
+        error.detalle = cuerpo?.detalle ?? null;
+        throw error;
+      }
+      return cuerpo;
+    } finally {
+      progresoTerminar();
+    }
+  }
+
+  // ------------------------------ Toasts ------------------------------
+  function mostrarToast(mensaje, tipo = 'exito') {
+    const estilos = {
+      exito: 'border-emerald-400 text-emerald-800 dark:text-emerald-200',
+      error: 'border-red-400 text-red-800 dark:text-red-200',
+      info: 'border-indigo-400 text-indigo-800 dark:text-indigo-200',
+    };
+    const iconos = { exito: '✔', error: '✖', info: 'ℹ' };
+    const toast = document.createElement('div');
+    toast.className = `toast pointer-events-auto rounded-xl border-l-4 bg-white p-3 text-sm shadow-lg dark:bg-slate-900 ${estilos[tipo] ?? estilos.info}`;
+    toast.innerHTML = `<p class="flex items-start gap-2"><span>${iconos[tipo] ?? 'ℹ'}</span><span class="min-w-0 break-words">${escapeHtml(mensaje)}</span></p>`;
+    $('toasts').appendChild(toast);
+    setTimeout(() => {
+      toast.style.transition = 'opacity 0.3s ease';
+      toast.style.opacity = '0';
+      setTimeout(() => toast.remove(), 320);
+    }, 5200);
+  }
+
+  function tarjetaCargando(texto) {
+    return `<div class="flex items-center gap-3 rounded-lg bg-slate-50 p-4 text-sm text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
+      <svg class="h-4 w-4 shrink-0 animate-spin text-indigo-600" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path></svg>
+      <span>${escapeHtml(texto)}</span></div>`;
+  }
+
+  function tarjetaError(texto) {
+    return `<div class="rounded-lg bg-red-50 p-4 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">${escapeHtml(texto)}</div>`;
+  }
+</script>
+<!-- ======================= BANDEJA ======================= -->
+<script>
+  'use strict';
+
+  async function cargarBandeja(mas = false) {
+    $('bandeja-cargando').classList.toggle('hidden', mas);
+    $('bandeja-vacia').classList.add('hidden');
+    if (!mas) {
+      $('bandeja-lista').classList.add('hidden');
+      $('bandeja-lista').innerHTML = '';
+      estado.nextCursor = null;
+    }
+
+    try {
+      const cursor = estado.nextCursor;
+      const query = cursor ? `?cursor=${encodeURIComponent(cursor)}&limit=10` : '?limit=10';
+      const pagina = await llamarApi(`/api/v1/solicitudes${query}`, {}, 'Cargando bandeja…');
+
+      $('bandeja-total').textContent = String(pagina.total);
+      estado.nextCursor = pagina.next_cursor ?? null;
+      $('btn-bandeja-mas').classList.toggle('hidden', pagina.next_cursor === null);
+
+      const lista = $('bandeja-lista');
+      for (const item of pagina.items) {
+        estado.estadosBandeja[item.solicitud_id] = item.estado_proceso;
+        lista.insertAdjacentHTML('beforeend', tarjetaBandeja(item));
+      }
+      marcarSeleccion();
+      lista.classList.remove('hidden');
+      $('bandeja-cargando').classList.add('hidden');
+
+      if (pagina.total === 0) $('bandeja-vacia').classList.remove('hidden');
+    } catch (error) {
+      $('bandeja-cargando').classList.add('hidden');
+      $('bandeja-vacia').classList.remove('hidden');
+      mostrarToast(`No fue posible cargar la bandeja: ${error.message}`, 'error');
+    }
+  }
+
+  function tarjetaBandeja(item) {
+    const infoEstado = ESTADOS_PROCESO[item.estado_proceso] ?? ESTADOS_PROCESO.PENDIENTE_VALIDACION;
+    const activa = estado.seleccion === item.solicitud_id;
+    const factura = item.tiene_factura_previa
+      ? '<span class="chip bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300" title="El expediente contiene factura previa (posible compra retroactiva)">Factura previa</span>'
+      : '';
+    return `<li>
+      <button data-solicitud="${escapeHtml(item.solicitud_id)}" class="tarjeta-bandeja w-full rounded-xl border p-3 text-left transition ${activa ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-500/10' : 'border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-indigo-500/50 dark:hover:bg-slate-800/60'}">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-sm font-bold">${escapeHtml(item.solicitud_id)}</span>
+          <span class="chip ${infoEstado.clases}">${infoEstado.texto}</span>
+        </div>
+        <p class="mt-1 truncate text-xs font-medium text-slate-700 dark:text-slate-300">${escapeHtml(item.solicitante)}</p>
+        <p class="truncate text-xs text-slate-500 dark:text-slate-400" title="${escapeHtml(item.asunto_correo)}">${escapeHtml(item.asunto_correo)}</p>
+        <div class="mt-2 flex items-center justify-between gap-2">
+          <span class="text-xs text-slate-500 dark:text-slate-400">${escapeHtml(item.centro_costo)}</span>
+          <span class="text-xs font-semibold text-slate-700 dark:text-slate-200">${formatearCop(item.total_estimado_cop)}</span>
+        </div>
+        ${factura ? `<div class="mt-2">${factura}</div>` : ''}
+      </button>
+    </li>`;
+  }
+
+  function marcarSeleccion() {
+    document.querySelectorAll('[data-solicitud]').forEach((boton) => {
+      const activa = boton.dataset.solicitud === estado.seleccion;
+      boton.className = `tarjeta-bandeja w-full rounded-xl border p-3 text-left transition ${activa ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-500/10' : 'border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-indigo-500/50 dark:hover:bg-slate-800/60'}`;
+    });
+  }
+
+  async function abrirSolicitud(solicitudId) {
+    estado.seleccion = solicitudId;
+    estado.decision = null;
+    marcarSeleccion();
+    $('btn-validar').disabled = false;
+    $('controles-lista').innerHTML = tarjetaCargando('Consultando expediente y maestros SAP…');
+    $('confirmar-banner').classList.add('hidden');
+    $('btn-detalle-reintentar').classList.add('hidden');
+    $('detalle-vacio').classList.add('hidden');
+    $('detalle-contenido').classList.remove('hidden');
+    $('detalle-subtitulo').textContent = `Expediente de ${solicitudId}`;
+    $('controles-hint').textContent = 'Ejecuta los controles para conocer el veredicto y habilitar la confirmación humana.';
+    $('detalle-estado').textContent = 'Cargando…';
+
+    await refrescarDetalle();
+  }
+
+  async function refrescarDetalle() {
+    if (!estado.seleccion) return;
+    try {
+      const cuerpo = await llamarApi(`/api/v1/solicitudes/${encodeURIComponent(estado.seleccion)}`, {}, 'Leyendo expediente…');
+      $('detalle-vacio').classList.add('hidden');
+      $('btn-detalle-reintentar').classList.add('hidden');
+      $('detalle-contenido').classList.remove('hidden');
+      pintarDetalle(cuerpo.expediente);
+    } catch (error) {
+      $('detalle-estado').textContent = 'Error';
+      $('detalle-contenido').classList.add('hidden');
+      $('detalle-vacio').classList.remove('hidden');
+      $('btn-detalle-reintentar').classList.remove('hidden');
+      mostrarToast(`No fue posible leer el expediente: ${error.message}`, 'error');
+    }
+  }
+</script>
+<!-- ======================= DETALLE ======================= -->
+<script>
+  'use strict';
+
+  function pintarDetalle(expediente) {
+    const solicitud = expediente.solicitud;
+    $('detalle-estado').textContent = estado.estadosBandeja[expediente.solicitud_id] ?? 'Pendiente';
+    $('detalle-proveedor').textContent = `NIT ${solicitud.proveedor_nit}`;
+    $('detalle-proveedor-nit').textContent = `Moneda ${solicitud.moneda} · IVA ${solicitud.indicador_iva} · Pago ${solicitud.condicion_pago}`;
+    $('detalle-centro').textContent = solicitud.centro_costo;
+    $('detalle-centro-nombre').textContent = `Entrega requerida antes de ${solicitud.requiere_entrega_antes_de}`;
+    $('detalle-solicitante').textContent = solicitud.solicitado_por.nombre;
+    $('detalle-fecha').textContent = `${solicitud.solicitado_por.cargo} · ${solicitud.solicitado_por.area} · ${solicitud.fecha_solicitud}`;
+    $('detalle-total').textContent = formatearCop(expediente.total_estimado_cop);
+    $('detalle-iva').textContent = expediente.cotizacion
+      ? `Cotización ${expediente.cotizacion.numero ?? 'sin número'} · subtotal ${formatearCop(expediente.cotizacion.subtotal_cop ?? 0)}`
+      : 'Sin cotización legible en el expediente.';
+
+    const contenedor = $('detalle-documentos');
+    contenedor.innerHTML = '';
+    for (const documento of expediente.documentos) {
+      const tipo = documento.tipo === 'json'
+        ? '<span class="chip bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">JSON</span>'
+        : '<span class="chip bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">Texto</span>';
+      const aviso = documento.truncado
+        ? '<p class="px-1 pb-1 text-[11px] text-amber-600 dark:text-amber-400">Documento truncado para divulgación progresiva.</p>'
+        : '';
+      contenedor.insertAdjacentHTML('beforeend', `
+        <details class="rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+          <summary class="resumen-acordeon">
+            <svg class="chevron h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.06l3.71-3.83a.75.75 0 111.08 1.04l-4.25 4.39a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clip-rule="evenodd"/></svg>
+            ${escapeHtml(documento.nombre)} ${tipo}
+          </summary>
+          <div class="px-3 pb-3">${aviso}<pre class="pre-json">${escapeHtml(documento.contenido)}</pre></div>
+        </details>`);
+    }
+    if (expediente.archivos_faltantes.length > 0) {
+      contenedor.insertAdjacentHTML('beforeend', tarjetaError(`Documentos faltantes: ${expediente.archivos_faltantes.join(', ')}`));
+    }
+  }
+</script>
+<!-- ======================= CONTROLES ======================= -->
+<script>
+  'use strict';
+
+  async function ejecutarControles(solicitudId = estado.seleccion) {
+    if (!solicitudId) return;
+    $('btn-validar').disabled = true;
+    $('controles-hint').textContent = 'Evaluando los 10 controles contra los maestros SAP…';
+    $('controles-lista').innerHTML = tarjetaCargando('Ejecutando controles deterministas C01–C10…');
+
+    try {
+      const cuerpo = await llamarApi(
+        `/api/v1/solicitudes/${encodeURIComponent(solicitudId)}/validar`,
+        { method: 'POST' },
+        'Validando controles…',
+      );
+      estado.decision = cuerpo;
+      pintarControles(cuerpo);
+      refrescarBandejaSilenciosa();
+    } catch (error) {
+      estado.decision = null;
+      $('controles-hint').textContent = 'No fue posible completar la validación.';
+      $('controles-lista').innerHTML = tarjetaError(`Error al validar: ${error.message}`);
+      mostrarToast(`Error al validar: ${error.message}`, 'error');
+    } finally {
+      $('btn-validar').disabled = estado.seleccion === null;
+    }
+  }
+
+  function pintarControles(resultado) {
+    const resumen = document.createElement('div');
+    resumen.className = `rounded-lg p-3 text-xs ${ESTILOS_VEREDICTO[resultado.veredicto] ?? ESTILOS_VEREDICTO.RECHAZADO}`;
+    resumen.innerHTML = `
+      <p class="font-bold">Veredicto: ${escapeHtml(resultado.veredicto)} · escalar a: ${escapeHtml(resultado.escalar_a)}</p>
+      <p class="mt-1 leading-relaxed">${escapeHtml(resultado.resumen)}</p>
+      <p class="mt-1 font-semibold">Total: ${formatearCop(resultado.totales?.total_cop ?? 0)} · subtotal ${formatearCop(resultado.totales?.subtotal_cop ?? 0)} · IVA ${formatearCop(resultado.totales?.iva_cop ?? 0)}</p>`;
+
+    const lista = $('controles-lista');
+    lista.innerHTML = '';
+    lista.appendChild(resumen);
+
+    for (const control of resultado.controles) {
+      const info = ESTADOS_CONTROL[control.estado] ?? ESTADOS_CONTROL.NO_APLICA;
+      lista.insertAdjacentHTML('beforeend', `
+        <details class="acordeon ${info.borde}">
+          <summary class="resumen-acordeon">
+            <svg class="chevron h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.06l3.71-3.83a.75.75 0 111.08 1.04l-4.25 4.39a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clip-rule="evenodd"/></svg>
+            <span class="font-bold">${escapeHtml(control.codigo)}</span>
+            <span class="min-w-0 flex-1 truncate">${escapeHtml(control.nombre)}</span>
+            <span class="chip ${info.chip}">${info.icono} ${escapeHtml(control.estado)}</span>
+          </summary>
+          <div class="px-3 pb-3">
+            <p class="text-xs leading-relaxed text-slate-600 dark:text-slate-300">${escapeHtml(control.detalle)}</p>
+            <pre class="pre-json mt-2">${escapeHtml(JSON.stringify(control.evidencia ?? {}, null, 2))}</pre>
+          </div>
+        </details>`);
+    }
+
+    // Banner de confirmación humana: solo si la solicitud es elegible.
+    if (resultado.elegible_para_oc) {
+      const propuesta = resultado.propuesta_oc;
+      $('confirmar-texto').textContent = propuesta
+        ? `${resultado.solicitud_id} superó los controles. Se emitirá la OC ${propuesta.proveedor_razon_social} por ${formatearCop(propuesta.total_cop)} en SAP (centro ${propuesta.centro_costo}, pago ${propuesta.condicion_pago}).`
+        : `${resultado.solicitud_id} superó los controles y puede emitir la orden de compra.`;
+      $('confirmar-banner').classList.remove('hidden');
+      $('controles-hint').textContent = 'La solicitud es elegible: se requiere tu confirmación explícita para emitir la OC.';
+    } else {
+      $('confirmar-banner').classList.add('hidden');
+      $('controles-hint').textContent = 'La solicitud NO es elegible para emisión automática; revisa los controles en FALLA.';
+    }
+  }
+
+  async function refrescarBandejaSilenciosa() {
+    try {
+      const pagina = await llamarApi('/api/v1/solicitudes?limit=10', {}, 'Actualizando bandeja…');
+      $('bandeja-total').textContent = String(pagina.total);
+      estado.nextCursor = pagina.next_cursor ?? null;
+      $('btn-bandeja-mas').classList.toggle('hidden', pagina.next_cursor === null);
+      const lista = $('bandeja-lista');
+      lista.innerHTML = '';
+      for (const item of pagina.items) {
+        estado.estadosBandeja[item.solicitud_id] = item.estado_proceso;
+        lista.insertAdjacentHTML('beforeend', tarjetaBandeja(item));
+      }
+      marcarSeleccion();
+    } catch {
+      // silencioso: la bandeja se refrescara en la siguiente accion
+    }
+  }
+</script>
+<!-- ======================= CHAT Y TRAZAS ======================= -->
+<script>
+  'use strict';
+
+  function burbujaChat(rol, contenidoHtml) {
+    const esAgente = rol === 'assistant';
+    return `<div class="mensaje flex ${esAgente ? 'justify-start' : 'justify-end'}">
+      <div class="max-w-[92%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${esAgente
+        ? 'rounded-tl-sm bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-100'
+        : 'rounded-tr-sm bg-indigo-600 text-white'}">${contenidoHtml}</div>
+    </div>`;
+  }
+
+  function renderizarMarkdown(texto) {
+    const escapado = escapeHtml(texto);
+    return escapado
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/^[-•] /gm, '• ')
+      .replace(/\n/g, '<br />');
+  }
+
+  function agregarMensaje(rol, texto) {
+    $('chat-vacio')?.classList.add('hidden');
+    $('chat-mensajes').insertAdjacentHTML('beforeend', burbujaChat(rol, renderizarMarkdown(texto)));
+    $('chat-mensajes').scrollTop = $('chat-mensajes').scrollHeight;
+  }
+
+  function agregarBurbujaTemporal() {
+    $('chat-vacio')?.classList.add('hidden');
+    $('chat-mensajes').insertAdjacentHTML('beforeend', `
+      <div id="chat-espera" class="mensaje flex justify-start">
+        <div class="flex items-center gap-2 rounded-2xl rounded-tl-sm bg-slate-100 px-4 py-2.5 text-sm text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+          <svg class="h-4 w-4 animate-spin text-indigo-600" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path></svg>
+          <span>El agente está razonando y consultando herramientas…</span>
+        </div>
+      </div>`);
+    $('chat-mensajes').scrollTop = $('chat-mensajes').scrollHeight;
+  }
+
+  function quitarBurbujaTemporal() {
+    $('chat-espera')?.remove();
+  }
+
+  function pintarTrazas(trazas) {
+    const contenedor = $('trazas-contenedor');
+    $('trazas-contador').textContent = String(trazas.length);
+    if (trazas.length === 0) {
+      contenedor.innerHTML = '<p class="px-1 py-2 text-xs text-slate-400 dark:text-slate-500">Esta respuesta no incluyó llamadas a herramientas.</p>';
+      return;
+    }
+    contenedor.innerHTML = '';
+    for (const traza of trazas) {
+      const ok = traza.resultado?.ok === true;
+      const chip = ok
+        ? '<span class="chip bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">ok</span>'
+        : '<span class="chip bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300">fallo</span>';
+      contenedor.insertAdjacentHTML('beforeend', `
+        <details class="acordeon">
+          <summary class="resumen-acordeon">
+            <svg class="chevron h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.06l3.71-3.83a.75.75 0 111.08 1.04l-4.25 4.39a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clip-rule="evenodd"/></svg>
+            <span class="font-mono text-[11px] font-bold">${escapeHtml(traza.herramienta)}</span>
+            <span class="min-w-0 flex-1 truncate text-[11px] text-slate-400">${escapeHtml(JSON.stringify(traza.entrada ?? {}))}</span>
+            ${chip}<span class="text-[11px] text-slate-400">${Number(traza.duracion_ms ?? 0)} ms</span>
+          </summary>
+          <div class="space-y-2 px-3 pb-3">
+            <p class="etiqueta">Entrada</p>
+            <pre class="pre-json">${escapeHtml(JSON.stringify(traza.entrada ?? {}, null, 2))}</pre>
+            <p class="etiqueta">Resultado</p>
+            <pre class="pre-json">${escapeHtml(JSON.stringify(traza.resultado ?? {}, null, 2))}</pre>
+          </div>
+        </details>`);
+    }
+  }
+
+  async function enviarMensaje(texto) {
+    const mensaje = texto.trim();
+    if (mensaje.length === 0) return;
+
+    agregarMensaje('user', mensaje);
+    estado.historial.push({ rol: 'user', contenido: mensaje });
+    if (estado.historial.length > 20) estado.historial = estado.historial.slice(-20);
+
+    $('chat-enviar').disabled = true;
+    $('chat-input').value = '';
+    agregarBurbujaTemporal();
+
+    try {
+      const cuerpo = await llamarApi('/api/v1/agent/chat', {
+        method: 'POST',
+        body: JSON.stringify({
+          mensaje,
+          solicitud_id: estado.seleccion ?? undefined,
+          historial: estado.historial.slice(-20),
+        }),
+      }, 'Consultando al agente…');
+
+      quitarBurbujaTemporal();
+      agregarMensaje('assistant', cuerpo.respuesta);
+      estado.historial.push({ rol: 'assistant', contenido: cuerpo.respuesta });
+      if (estado.historial.length > 20) estado.historial = estado.historial.slice(-20);
+
+      pintarTrazas(cuerpo.trazas ?? []);
+      $('chat-motor').textContent = cuerpo.motor === 'llm' ? 'Motor: LLM + tools' : 'Motor: determinista (sin LLM)';
+
+      // Si el agente valido la solicitud del contexto, actualizo paneles con la decision real.
+      if (cuerpo.decision) {
+        estado.decision = cuerpo.decision;
+        pintarControles(cuerpo.decision);
+      }
+      if (cuerpo.oc_emitida) {
+        mostrarToast(`Orden de compra ${cuerpo.oc_emitida.numero} emitida en SAP.`, 'exito');
+        refrescarBandejaSilenciosa();
+        if (estado.seleccion) refrescarDetalle();
+      }
+    } catch (error) {
+      quitarBurbujaTemporal();
+      agregarMensaje('assistant', `No fue posible completar la consulta: ${error.message}`);
+      mostrarToast(`Error del agente: ${error.message}`, 'error');
+    } finally {
+      $('chat-enviar').disabled = false;
+      $('chat-input').focus();
+    }
+  }
+</script>
+<!-- ======================= CONFIRMACIÓN HUMANA ======================= -->
+<script>
+  'use strict';
+
+  const modal = {
+    abrir(tipo) {
+      const decision = estado.decision;
+      if (!decision || !decision.elegible_para_oc) {
+        mostrarToast('Primero ejecuta los controles: la solicitud debe ser LISTO_PARA_OC.', 'info');
+        return;
+      }
+      if (!estado.seleccion) return;
+
+      modal.tipo = tipo;
+      const propuesta = decision.propuesta_oc;
+      const total = propuesta ? formatearCop(propuesta.total_cop) : formatearCop(decision.totales?.total_cop ?? 0);
+
+      $('modal-titulo').textContent = tipo === 'APROBAR'
+        ? 'Aprobar y emitir la orden de compra'
+        : 'Rechazar la solicitud';
+      $('modal-texto').innerHTML = tipo === 'APROBAR'
+        ? `Vas a emitir una <strong>orden de compra real en SAP</strong> para <strong>${escapeHtml(estado.seleccion)}</strong> por <strong>${total}</strong>${propuesta ? ` a favor de ${escapeHtml(propuesta.proveedor_razon_social)}` : ''}. Esta acción queda registrada en la auditoría con tu nombre.`
+        : `Vas a <strong>rechazar</strong> la solicitud <strong>${escapeHtml(estado.seleccion)}</strong>. La decisión quedará registrada en la auditoría con tu nombre y el motivo.`;
+      $('modal-campo-motivo').classList.toggle('hidden', tipo !== 'RECHAZAR');
+      $('modal-motivo').value = '';
+      $('modal-error').classList.add('hidden');
+      $('modal-confirmador').value = estado.confirmador;
+      $('modal-confirmar').className = tipo === 'APROBAR' ? 'btn-exito' : 'btn-peligro';
+      $('modal-confirmar').textContent = tipo === 'APROBAR' ? 'Confirmar emisión (Enter)' : 'Confirmar rechazo (Enter)';
+
+      $('modal-fondo').classList.remove('hidden');
+      $('modal-confirmacion').classList.remove('hidden');
+      $('modal-confirmacion').classList.add('flex');
+      $('modal-confirmador').focus();
+    },
+
+    cerrar() {
+      modal.tipo = null;
+      $('modal-fondo').classList.add('hidden');
+      $('modal-confirmacion').classList.add('hidden');
+      $('modal-confirmacion').classList.remove('flex');
+    },
+
+    async confirmar() {
+      const decision = estado.decision;
+      if (!modal.tipo || !decision || !estado.seleccion) return;
+
+      const confirmador = $('modal-confirmador').value.trim();
+      if (confirmador.length < 3) {
+        mostrarToast('Indica tu nombre o documento para registrar la auditoría.', 'error');
+        $('modal-confirmador').focus();
+        return;
+      }
+      if (modal.tipo === 'RECHAZAR') {
+        const motivo = $('modal-motivo').value.trim();
+        if (motivo.length < 3) {
+          $('modal-error').classList.remove('hidden');
+          $('modal-motivo').focus();
+          return;
+        }
+      }
+
+      const tipo = modal.tipo;
+      const solicitudId = estado.seleccion;
+      modal.cerrar();
+      $('btn-aprobar').disabled = true;
+      $('btn-rechazar').disabled = true;
+
+      try {
+        if (tipo === 'APROBAR') {
+          const cuerpo = await llamarApi('/api/v1/ordenes-compra', {
+            method: 'POST',
+            body: JSON.stringify({
+              solicitud_id: solicitudId,
+              decision: 'APROBAR',
+              confirmado_por: confirmador,
+              motivo: `Emisión confirmada por ${confirmador} en la interfaz.`,
+            }),
+          }, 'Emitiendo orden de compra en SAP…');
+          estado.confirmador = confirmador;
+          mostrarToast(
+            cuerpo.idempotente
+              ? `La OC ${cuerpo.orden.numero_oc} ya existía; operación idempotente (sin duplicado).`
+              : `Orden de compra ${cuerpo.orden.numero_oc} emitida en SAP por ${formatearCop(cuerpo.orden.total_cop)}.`,
+            'exito',
+          );
+          agregarMensaje('assistant', `✔ **OC ${cuerpo.orden.numero_oc}** emitida en SAP para ${solicitudId} (confirmado por ${confirmador}).`);
+        } else {
+          await llamarApi('/api/v1/ordenes-compra', {
+            method: 'POST',
+            body: JSON.stringify({
+              solicitud_id: solicitudId,
+              decision: 'RECHAZAR',
+              confirmado_por: confirmador,
+              motivo: $('modal-motivo').value.trim(),
+            }),
+          }, 'Registrando el rechazo…');
+          estado.confirmador = confirmador;
+          mostrarToast(`Solicitud ${solicitudId} rechazada y registrada en auditoría.`, 'info');
+          agregarMensaje('assistant', `✖ Solicitud **${solicitudId}** rechazada (motivo registrado por ${confirmador}).`);
+        }
+        await refrescarBandejaSilenciosa();
+        if (estado.seleccion) await refrescarDetalle();
+      } catch (error) {
+        mostrarToast(`No se pudo completar la decisión: ${error.message}`, 'error');
+      } finally {
+        $('btn-aprobar').disabled = false;
+        $('btn-rechazar').disabled = false;
+      }
+    },
+  };
+</script>
+<!-- ======================= ARRANQUE DE LA VISTA ======================= -->
+<script>
+  'use strict';
+
+  function aplicarTema(tema) {
+    document.documentElement.classList.toggle('dark', tema === 'dark');
+    $('btn-tema').textContent = tema === 'dark' ? '☀️' : '🌙';
+    try { localStorage.setItem('tema', tema); } catch { /* almacenamiento no disponible */ }
+  }
+
+  function iniciar() {
+    try {
+      aplicarTema(localStorage.getItem('tema') ?? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+    } catch {
+      aplicarTema('light');
+    }
+
+    // Bandeja: abrir solicitud + paginar
+    $('bandeja-lista').addEventListener('click', (evento) => {
+      const boton = evento.target.closest('[data-solicitud]');
+      if (boton) void abrirSolicitud(boton.dataset.solicitud);
+    });
+    $('btn-bandeja-mas').addEventListener('click', () => void cargarBandeja(true));
+    $('btn-bandeja-reintentar').addEventListener('click', () => void cargarBandeja(false));
+    $('btn-detalle-reintentar').addEventListener('click', () => void refrescarDetalle());
+
+    // Validar controles manualmente
+    $('btn-validar').disabled = true;
+    $('btn-validar').addEventListener('click', () => void ejecutarControles());
+
+    // Chat
+    $('chat-form').addEventListener('submit', (evento) => {
+      evento.preventDefault();
+      void enviarMensaje($('chat-input').value);
+    });
+    document.querySelectorAll('[data-pregunta]').forEach((boton) => {
+      boton.addEventListener('click', () => void enviarMensaje(boton.dataset.pregunta));
+    });
+
+    // Decision humana
+    $('btn-aprobar').addEventListener('click', () => modal.abrir('APROBAR'));
+    $('btn-rechazar').addEventListener('click', () => modal.abrir('RECHAZAR'));
+    $('modal-cancelar').addEventListener('click', () => modal.cerrar());
+    $('modal-fondo').addEventListener('click', () => modal.cerrar());
+    $('modal-confirmar').addEventListener('click', () => void modal.confirmar());
+    document.addEventListener('keydown', (evento) => {
+      if ($('modal-confirmacion').classList.contains('hidden')) return;
+      if (evento.key === 'Escape') modal.cerrar();
+      if (evento.key === 'Enter' && evento.target.id !== 'modal-motivo') {
+        evento.preventDefault();
+        void modal.confirmar();
+      }
+    });
+
+    // Refrescar y tema
+    $('btn-refrescar').addEventListener('click', async () => {
+      await cargarBandeja(false);
+      if (estado.seleccion) await refrescarDetalle();
+    });
+    $('btn-tema').addEventListener('click', () => {
+      const oscuro = document.documentElement.classList.contains('dark');
+      aplicarTema(oscuro ? 'light' : 'dark');
+    });
+
+    // Estado del LLM (informativo, nunca bloquea la vista)
+    void (async () => {
+      try {
+        const salud = await llamarApi('/health', {}, 'Verificando salud del servicio…');
+        $('badge-llm').textContent = salud.llm_configurado
+          ? `LLM listo · ${salud.modelo}`
+          : 'Modo determinista (sin LLM)';
+        $('badge-llm').className = `chip ${salud.llm_configurado
+          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
+          : 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300'}`;
+      } catch {
+        $('badge-llm').textContent = 'Servicio no disponible';
+        $('badge-llm').className = 'chip bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300';
+      }
+    })();
+
+    void cargarBandeja(false);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', iniciar);
+  } else {
+    iniciar();
+  }
+</script>
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+

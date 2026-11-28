@@ -17,7 +17,7 @@
 | Garantía clave | Emisión con **doble candado**: `confirmado_por_humano: z.literal(true)` en la herramienta + revalidación de controles en el caso de uso al instante de emitir. |
 | Idempotencia | Clave SHA-256 derivada de la identidad del documento (`solicitud + proveedor + total + fecha`). Reintentar devuelve la **misma OC**, jamás duplicados. |
 | Auditoría | Toda decisión humana (aprobar/rechazar) y todo bloqueo automático quedan en `data/decisiones.json` (append-only) con quién, cuándo, veredicto vigente y OC resultante. |
-| Pruebas | `npm test` → **55 pruebas** (dominio, herramientas, aplicación) con `node:test` + tsx. Además `npm run demo` audita los 6 casos del reto sin LLM. |
+| Pruebas | `npm test` → **65 pruebas** (dominio, herramientas, aplicación, autenticación) con `node:test` + tsx. Además `npm run demo` audita los 6 casos del reto sin LLM. |
 
 ---
 
@@ -53,7 +53,7 @@ src/
 ├── config/env.ts                # Config validada con zod (único punto que toca process.env)
 └── server.ts                    # Fastify stateless + estáticos + cierre ordenado
 public/index.html                # UI de una sola vista (3 columnas, Tailwind CDN)
-tests/                           # 3 suites node:test (dominio, herramientas, aplicación)
+tests/                           # 4 suites node:test (dominio, herramientas, aplicación, autenticación)
 fixtures/reto-03/                # Maestros SAP + expedientes sol-001..sol-006
 demo.ts                          # Demo determinista reproducible (sin LLM)
 ```
@@ -142,6 +142,9 @@ Estado de proceso         Resumen del veredicto + 10 controles        confirmaci
 | Método y ruta | Purpose | Errores mapeados |
 |---|---|---|
 | `GET /health` | Salud del servicio y estado del LLM. | — |
+| `POST /api/v1/auth/login` | Autenticación con `node:crypto` (SHA-256 + `timingSafeEqual`); bloqueo en memoria tras 5 fallos por 5 min; cookie `HttpOnly; SameSite=Lax; Path=/` firmada HMAC-SHA256 (12 h). | 400 `ENTRADA_INVALIDA`, 401 `CREDENCIALES_INVALIDAS`, 429 `BLOQUEO_POR_INTENTOS` |
+| `POST /api/v1/auth/logout` | Limpia la cookie de sesión. | — |
+| `GET /api/v1/auth/me` | Perfil autenticado `{usuario, nombre, rol}`. | 401 `NO_AUTENTICADO` |
 | `GET /api/v1/solicitudes?cursor&limit` | Bandeja paginada por cursor (máx. 50). | 400 `ENTRADA_INVALIDA` |
 | `GET /api/v1/solicitudes/:id` | Expediente con documentos truncados. | 404 `SOLICITUD_NO_ENCONTRADA`, 400 `EXPEDIENTE_INVALIDO` |
 | `POST /api/v1/solicitudes/:id/validar` | Ejecuta los controles C01–C10. | 404 / 422 según control fallido |
@@ -171,7 +174,7 @@ que la UI siempre obtiene veredicto y propuesta.
 
 | Comando | Qué hace |
 |---|---|
-| `npm test` | Ejecuta las **3 suites** (`tests/dominio-controles.test.ts`, `tests/herramientas-oc.test.ts`, `tests/aplicacion-emision.test.ts`) con `node:test` + tsx: **55 pruebas**. |
+| `npm test` | Ejecuta las **4 suites** (`tests/dominio-controles.test.ts`, `tests/herramientas-oc.test.ts`, `tests/aplicacion-emision.test.ts`, `tests/interfaz-auth.test.ts`) con `node:test` + tsx: **65 pruebas**. |
 | `npm run demo` | Auditoría determinista de los 6 casos (sol-001..sol-006) invocando directamente `src/tools/oc.ts`, sin LLM y con `dataDir` temporal; valida idempotencia y bloqueos. |
 | `npm run typecheck` | `tsc --noEmit` en modo estricto (incluye `tests/`). |
 | `npm run dev` | Levanta el servidor en `http://localhost:3000` con la UI en `/`. |
@@ -194,7 +197,7 @@ que la UI siempre obtiene veredicto y propuesta.
 ```bash
 cp .env.example .env      # configurar LLM_* (opcional: sin llave funciona el modo determinista)
 npm install
-npm test                  # 55 pruebas
+npm test                  # 65 pruebas
 npm run dev               # http://localhost:3000
 ```
 

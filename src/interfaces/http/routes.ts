@@ -18,6 +18,7 @@ import {
 import type { Contenedor } from '../../composition/container.js';
 import type { OrquestadorAgente } from '../../agent/orchestrator.js';
 import { logger } from '../../infrastructure/logging/logger.js';
+import { registrarProteccionSesion, registrarRutasAuth } from './auth.js';
 
 /** Mapeo estable codigo de error de dominio -> status HTTP. */
 function estadoHttp(error: ErrorDominio): number {
@@ -82,6 +83,13 @@ export async function registrarRutas(
   deps: DependenciasRutas,
 ): Promise<void> {
   const { contenedor, orquestador } = deps;
+
+  // --- Autenticacion (node:crypto, cero dependencias nuevas) ---------------
+  // El guard se registra ANTES que cualquier ruta: en Fastify los hooks solo
+  // aplican a las rutas registradas despues de ellos. Se activa unicamente
+  // cuando existe AUTH_PASS_HASH (en npm test la API queda abierta).
+  registrarProteccionSesion(app);
+  registrarRutasAuth(app);
 
   // --- Salud ---------------------------------------------------------------
   app.get('/health', async () => ({

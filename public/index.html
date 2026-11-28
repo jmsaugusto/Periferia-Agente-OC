@@ -72,6 +72,10 @@
     </div>
     <div class="flex items-center gap-2">
       <span id="badge-llm" class="chip bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">Estado: verificando…</span>
+      <span id="sesion-panel" class="hidden items-center gap-2">
+        <span id="sesion-nombre" class="chip bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300" title="Sesión iniciada">—</span>
+        <button id="btn-logout" class="btn-borde">Cerrar sesión</button>
+      </span>
       <button id="btn-tema" class="btn-fantasma" title="Cambiar tema claro/oscuro">🌙</button>
       <button id="btn-refrescar" class="btn-borde" title="Recargar bandeja y expediente">↻ Refrescar</button>
     </div>
@@ -243,6 +247,37 @@
   </footer>
 </div>
 
+<!-- ======================= PANTALLA DE LOGIN ======================= -->
+<div id="login-pantalla" class="fixed inset-0 z-[70] hidden items-center justify-center bg-slate-50 p-4 dark:bg-slate-950">
+  <div class="card w-full max-w-md p-8 shadow-xl">
+    <div class="flex flex-col items-center text-center">
+      <div class="flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-600 text-2xl text-white shadow-sm">🛒</div>
+      <h1 class="mt-4 text-lg font-bold">Agente de Órdenes de Compra</h1>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">SAP simulado · Acceso restringido al personal autorizado</p>
+    </div>
+
+    <form id="login-form" class="mt-7 space-y-4" novalidate>
+      <div>
+        <label for="login-usuario" class="etiqueta">Usuario</label>
+        <input id="login-usuario" class="input mt-1" type="text" autocomplete="username" maxlength="120" placeholder="Ej. jmoreno" />
+      </div>
+      <div>
+        <label for="login-password" class="etiqueta">Contraseña</label>
+        <div class="relative mt-1">
+          <input id="login-password" class="input pr-11" type="password" autocomplete="current-password" maxlength="512" placeholder="••••••••" />
+          <button id="login-ver" type="button" class="btn-fantasma absolute right-1 top-1/2 -translate-y-1/2" title="Mostrar u ocultar la contraseña" aria-label="Mostrar u ocultar la contraseña">👁</button>
+        </div>
+      </div>
+
+      <p id="login-error" class="hidden rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700 dark:bg-red-500/10 dark:text-red-300"></p>
+
+      <button id="login-enviar" type="submit" class="btn-primario w-full py-2.5">Ingresar al Sistema</button>
+    </form>
+
+    <p class="mt-6 text-center text-[11px] text-slate-400 dark:text-slate-500">El acceso queda bloqueado temporalmente tras 5 intentos fallidos.</p>
+  </div>
+</div>
+
 <!-- ======================= MODAL DE CONFIRMACIÓN CRÍTICA ======================= -->
 <div id="modal-fondo" class="fixed inset-0 z-40 hidden bg-slate-900/50 backdrop-blur-sm"></div>
 <div id="modal-confirmacion" class="fixed inset-0 z-50 hidden items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
@@ -311,6 +346,7 @@
 
   // ------------------------------ Estado global ------------------------------
   const estado = {
+    sesion: null,         // perfil del usuario autenticado (o null)
     seleccion: null,      // solicitud abierta en el panel central
     decision: null,       // ultima DecisionValidacion recibida
     historial: [],        // historial del chat (stateless: viaja en cada peticion)
@@ -764,7 +800,8 @@
       $('modal-campo-motivo').classList.toggle('hidden', tipo !== 'RECHAZAR');
       $('modal-motivo').value = '';
       $('modal-error').classList.add('hidden');
-      $('modal-confirmador').value = estado.confirmador;
+      // Prellenado del aprobador: ultimo usado o el perfil de la sesion activa.
+      $('modal-confirmador').value = estado.confirmador || estado.sesion?.nombre || APROBADOR_PREDETERMINADO;
       $('modal-confirmar').className = tipo === 'APROBAR' ? 'btn-exito' : 'btn-peligro';
       $('modal-confirmar').textContent = tipo === 'APROBAR' ? 'Confirmar emisión (Enter)' : 'Confirmar rechazo (Enter)';
 
@@ -850,6 +887,130 @@
     },
   };
 </script>
+<!-- ======================= AUTENTICACION (LOGIN / LOGOUT / SESION) ======================= -->
+<script>
+  'use strict';
+
+  // Perfil prellenado por defecto (coincide con AUTH_USER / perfil del backend).
+  const APROBADOR_PREDETERMINADO = 'James Moreno';
+
+  function aplicarPerfilSesion(perfil) {
+    estado.sesion = perfil ?? null;
+    const nombre = perfil?.nombre ?? APROBADOR_PREDETERMINADO;
+    const rol = perfil?.rol ?? '';
+    $('sesion-nombre').textContent = rol ? `${nombre} · ${rol}` : nombre;
+    $('sesion-panel').classList.remove('hidden');
+    $('sesion-panel').classList.add('inline-flex');
+  }
+
+  function mostrarLogin() {
+    $('sesion-panel').classList.add('hidden');
+    $('sesion-panel').classList.remove('inline-flex');
+    $('login-pantalla').classList.remove('hidden');
+    $('login-pantalla').classList.add('flex');
+    $('login-usuario').focus();
+  }
+
+  function ocultarLogin() {
+    $('login-pantalla').classList.add('hidden');
+    $('login-pantalla').classList.remove('flex');
+    $('login-error').classList.add('hidden');
+    $('login-password').value = '';
+  }
+
+  function mostrarErrorLogin(mensaje) {
+    const caja = $('login-error');
+    caja.textContent = mensaje;
+    caja.classList.remove('hidden');
+  }
+
+  async function cerrarSesionUI() {
+    try {
+      await llamarApi('/api/v1/auth/logout', { method: 'POST' }, 'Cerrando sesión…');
+    } catch {
+      // aunque el backend falle, la sesion local se descarta y se pide login
+    }
+    estado.sesion = null;
+    estado.historial = [];
+    estado.seleccion = null;
+    estado.decision = null;
+    estado.confirmador = '';
+    mostrarToast('Sesión cerrada correctamente.', 'info');
+    mostrarLogin();
+  }
+
+  async function iniciarSesionUI() {
+    // 1) ¿Ya hay sesion valida (cookie vigente)?
+    try {
+      const perfil = await llamarApi('/api/v1/auth/me', {}, 'Verificando sesión…');
+      aplicarPerfilSesion(perfil);
+      ocultarLogin();
+      void cargarBandeja(false);
+      return;
+    } catch {
+      // 401 u otro error: se solicita login
+    }
+
+    mostrarLogin();
+
+    // 2) Mostrar/ocultar la contrasena
+    const btnVer = $('login-ver');
+    btnVer.addEventListener('click', () => {
+      const campo = $('login-password');
+      const visible = campo.type === 'text';
+      campo.type = visible ? 'password' : 'text';
+      btnVer.textContent = visible ? '👁' : '🙈';
+    });
+
+    // 3) Envio del formulario de login
+    $('login-form').addEventListener('submit', async (evento) => {
+      evento.preventDefault();
+      const usuario = $('login-usuario').value.trim();
+      const password = $('login-password').value;
+
+      $('login-error').classList.add('hidden');
+      if (usuario.length === 0) {
+        mostrarErrorLogin('Ingresa tu usuario para continuar.');
+        $('login-usuario').focus();
+        return;
+      }
+      if (password.length === 0) {
+        mostrarErrorLogin('Ingresa tu contraseña para continuar.');
+        $('login-password').focus();
+        return;
+      }
+
+      const boton = $('login-enviar');
+      boton.disabled = true;
+      boton.innerHTML = '<svg class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path></svg> Verificando credenciales…';
+
+      try {
+        const perfil = await llamarApi('/api/v1/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ usuario, password }),
+        }, 'Validando credenciales…');
+        aplicarPerfilSesion(perfil);
+        ocultarLogin();
+        mostrarToast(`Bienvenido, ${perfil?.nombre ?? APROBADOR_PREDETERMINADO}.`, 'exito');
+        void cargarBandeja(false);
+      } catch (error) {
+        const codigo = error?.codigo;
+        if (codigo === 'BLOQUEO_POR_INTENTOS') {
+          mostrarErrorLogin(`🚫 ${error.message}`);
+        } else if (codigo === 'CREDENCIALES_INVALIDAS') {
+          mostrarErrorLogin('Usuario o contraseña incorrectos. Verifica e intenta de nuevo.');
+        } else if (codigo === 'ENTRADA_INVALIDA') {
+          mostrarErrorLogin('Credenciales incompletas: revisa los campos e intenta de nuevo.');
+        } else {
+          mostrarErrorLogin(`No fue posible iniciar sesión: ${error.message}`);
+        }
+      } finally {
+        boton.disabled = false;
+        boton.textContent = 'Ingresar al Sistema';
+      }
+    });
+  }
+</script>
 <!-- ======================= ARRANQUE DE LA VISTA ======================= -->
 <script>
   'use strict';
@@ -892,6 +1053,7 @@
     // Decision humana
     $('btn-aprobar').addEventListener('click', () => modal.abrir('APROBAR'));
     $('btn-rechazar').addEventListener('click', () => modal.abrir('RECHAZAR'));
+    $('btn-logout').addEventListener('click', () => void cerrarSesionUI());
     $('modal-cancelar').addEventListener('click', () => modal.cerrar());
     $('modal-fondo').addEventListener('click', () => modal.cerrar());
     $('modal-confirmar').addEventListener('click', () => void modal.confirmar());
@@ -930,7 +1092,9 @@
       }
     })();
 
-    void cargarBandeja(false);
+    // Flujo de autenticacion: /me decide si se muestra el login o el tablero;
+    // la bandeja solo se carga con una sesion valida.
+    void iniciarSesionUI();
   }
 
   if (document.readyState === 'loading') {

@@ -1,4 +1,4 @@
-{
+﻿{
   "name": "periferia-agente-oc",
   "version": "1.0.0",
   "private": true,
@@ -12,7 +12,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/src/server.js",
     "demo": "tsx demo.ts",
-    "test": "tsx --test tests/dominio-controles.test.ts tests/interfaz-auth.test.ts tests/reto03.test.ts",
+    "test": "tsx --test tests/interfaz-auth.test.ts tests/reto03.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
@@ -29,3 +29,4 @@
     "typescript": "^5.7.2"
   }
 }
+

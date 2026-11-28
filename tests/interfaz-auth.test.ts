@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Pruebas de la capa de autenticacion (`src/interfaces/http/auth.ts`).
  *
  * Estrategia: se construyen DOS servidores Fastify con `app.inject` (sin red).
@@ -39,7 +39,7 @@ function configurarPruebas(): Config {
     llmModelo: 'modelo-de-prueba',
     fixturesDir: 'fixtures/reto-03',
     dataDir,
-    outDir,
+    outDir: dataDir,
     promptPath: 'agent/prompt.md',
     knowledgePath: 'src/knowledge/ordenes-compra.md',
     publicDir: 'public',
@@ -297,6 +297,7 @@ test('logout limpia la cookie y la API vuelve a exigir sesion', async () => {
   const trasCierre = await appConAuth.inject({ method: 'GET', url: '/api/v1/auth/me' });
   assert.equal(trasCierre.statusCode, 401);
 });
+
 
 
 

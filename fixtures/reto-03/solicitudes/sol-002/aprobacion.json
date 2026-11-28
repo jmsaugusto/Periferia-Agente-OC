@@ -1,13 +1,10 @@
 {
-  "aprobada_por": {
-    "documento": "79456123",
-    "nombre": "Carlos Andres Vega",
-    "cargo": "Gerente Comercial"
-  },
-  "fecha_aprobacion": "2026-11-20",
-  "monto_aprobado_cop": 31654000,
-  "medio": "CORREO",
-  "referencia": "APR-CORREO-2026-11-20-COM-07",
-  "centro_costo": "CC-2001",
-  "observaciones": "Aprobacion otorgada por correo electronico a las 11:40 del 2026-11-20, con copia a Compras. Rubro 5204-DOTACION-COMERCIAL."
+  "de": "mlopez@periferia-ficticia.com",
+  "para": "sofía.herrera@periferia-ficticia.com",
+  "cc": [
+    "compras@periferia-ficticia.com"
+  ],
+  "fecha": "2026-08-22T15:30:00-05:00",
+  "asunto": "RE: Solicitud de orden de compra SOL-002",
+  "cuerpo": "Aprobado.\n\nMariana López"
 }

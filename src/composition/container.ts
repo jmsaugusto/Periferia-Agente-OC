@@ -2,71 +2,76 @@
  * Contenedor de dependencias (composition root).
  *
  * Unica capa que conoce simultaneamente los puertos y sus adaptadores. Todo el
- * grafo se construye aqui y se inyecta hacia arriba (interfaces/agent), de modo
- * que la aplicacion y el dominio nunca importan infraestructura concreta.
+ * grafo se construye aqui y se inyeccion hacia arriba, de modo que la aplicacion
+ * y el dominio nunca importan infraestructura concreta.
  */
 
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { obtenerConfig, type Config } from '../config/env.js';
-import { ValidarSolicitud } from '../application/use-cases/validar-solicitud.js';
-import { LeerExpediente } from '../application/use-cases/leer-expediente.js';
-import { ListarSolicitudes } from '../application/use-cases/listar-solicitudes.js';
-import { EmitirOrdenCompra } from '../application/use-cases/emitir-orden-compra.js';
-import { RegistrarRechazo } from '../application/use-cases/registrar-rechazo.js';
 import { FsMaestrosRepository } from '../infrastructure/repositories/fs-maestros.repository.js';
-import { FsExpedientesRepository } from '../infrastructure/repositories/fs-expedientes.repository.js';
-import { FsAuditoriaRepository } from '../infrastructure/repositories/fs-auditoria.repository.js';
-import { SapSimuladoAdapter } from '../infrastructure/sap/sap-simulado.adapter.js';
+import { FsPaquetesRepository } from '../infrastructure/repositories/fs-paquetes.repository.js';
+import { SapMockAdapter } from '../sap/mock.js';
+import { registrarRecursosOc } from '../tools/oc.js';
+
+/** Raiz del proyecto (directorio que contiene package.json). */
+export function raizProyecto(): string {
+  return resolve(fileURLToPath(new URL('../../', import.meta.url)));
+}
 
 export interface Contenedor {
   readonly config: Config;
+  readonly directory: string;
   readonly maestros: FsMaestrosRepository;
-  readonly expedientes: FsExpedientesRepository;
-  readonly ordenes: SapSimuladoAdapter;
-  readonly auditoria: FsAuditoriaRepository;
-  readonly listarSolicitudes: ListarSolicitudes;
-  readonly leerExpediente: LeerExpediente;
-  readonly validarSolicitud: ValidarSolicitud;
-  readonly emitirOrdenCompra: EmitirOrdenCompra;
-  readonly registrarRechazo: RegistrarRechazo;
+  readonly paquetes: FsPaquetesRepository;
+  readonly sap: SapMockAdapter;
 }
 
 export interface OpcionesContenedor {
   readonly config?: Config | undefined;
   readonly dataDir?: string | undefined;
   readonly fixturesDir?: string | undefined;
+  readonly outDir?: string | undefined;
 }
 
 /**
- * Construye el grafo de dependencias. `dataDir` es inyectable para que las
- * pruebas usen un directorio temporal y no contaminen `data/`.
+ * Construye el grafo de dependencias e inicializa las herramientas OC.
+ * `dataDir`/`fixturesDir`/`outDir` son inyectables para que las pruebas usen
+ * directorios temporales y no contaminen `out/` real.
  */
 export function construirContenedor(opciones: OpcionesContenedor = {}): Contenedor {
   const config = opciones.config ?? obtenerConfig();
+  const directory = raizProyecto();
   const fixturesDir = opciones.fixturesDir ?? config.fixturesDir;
-  const dataDir = opciones.dataDir ?? config.dataDir;
+  // Defaults defensivos ('out', igual al default de env.ts): una Config creada
+  // en pruebas sin estos campos no debe romper el contenedor con
+  // ERR_INVALID_ARG_TYPE en `resolve` (paths[1] undefined).
+  const outDir = opciones.outDir ?? config.outDir ?? 'out';
+  const dataDir = opciones.dataDir ?? config.dataDir ?? 'out';
 
   const maestros = new FsMaestrosRepository(fixturesDir);
-  const expedientes = new FsExpedientesRepository(fixturesDir);
-  const ordenes = new SapSimuladoAdapter(dataDir);
-  const auditoria = new FsAuditoriaRepository(dataDir);
+  const paquetes = new FsPaquetesRepository(fixturesDir);
+  // `resolve` acepta rutas absolutas de pruebas (tmpdir) y relativas ('out'):
+  // en ambos casos los artefactos quedan anclados a un directorio absoluto.
+  const outDirAbsoluto = resolve(directory, outDir);
+  const dataDirAbsoluto = resolve(directory, dataDir);
+  const sap = new SapMockAdapter(dataDirAbsoluto, async () => {
+    const m = await maestros.obtener();
+    return m.proveedores.map((p) => ({
+      nit: p.nit,
+      codigo_sap: p.codigo_sap,
+      activo: p.activo,
+    }));
+  });
 
-  const validarSolicitud = new ValidarSolicitud(expedientes, maestros, ordenes);
-
-  return {
-    config,
+  // Las herramientas OC consumen los adaptadores a traves de este registro.
+  registrarRecursosOc({
+    paquetes,
     maestros,
-    expedientes,
-    ordenes,
-    auditoria,
-    listarSolicitudes: new ListarSolicitudes(expedientes, ordenes, auditoria),
-    leerExpediente: new LeerExpediente(expedientes),
-    validarSolicitud,
-    emitirOrdenCompra: new EmitirOrdenCompra(
-      expedientes,
-      validarSolicitud,
-      ordenes,
-      auditoria,
-    ),
-    registrarRechazo: new RegistrarRechazo(validarSolicitud, auditoria),
-  };
+    sap,
+    outDir: outDirAbsoluto,
+  });
+
+  return { config, directory, maestros, paquetes, sap };
 }
+

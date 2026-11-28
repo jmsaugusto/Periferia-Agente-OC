@@ -1,33 +1,17 @@
-{
-  "version_maestro": "2026-11-01",
-  "fuente": "SAP S/4HANA - Tabla T007A / J_1BTXIP1 (extracto simulado Colombia)",
-  "indicadores_iva": [
-    {
-      "codigo": "IV19",
-      "descripcion": "IVA general 19% - bienes y servicios gravados",
-      "tarifa": 0.19,
-      "porcentaje": 19,
-      "cuenta_contable": "24081001",
-      "indicador_sap": "I1",
-      "pais": "CO"
-    },
-    {
-      "codigo": "IV05",
-      "descripcion": "IVA diferencial 5% - bienes de la canasta y servicios especiales",
-      "tarifa": 0.05,
-      "porcentaje": 5,
-      "cuenta_contable": "24081002",
-      "indicador_sap": "I2",
-      "pais": "CO"
-    },
-    {
-      "codigo": "IV00",
-      "descripcion": "Excluido / no gravado - tarifa 0%",
-      "tarifa": 0,
-      "porcentaje": 0,
-      "cuenta_contable": "24081003",
-      "indicador_sap": "I0",
-      "pais": "CO"
-    }
-  ]
-}
+[
+  {
+    "codigo": "C0",
+    "descripcion": "Excluido / no gravado",
+    "tasa": 0
+  },
+  {
+    "codigo": "C1",
+    "descripcion": "IVA 19%",
+    "tasa": 0.19
+  },
+  {
+    "codigo": "C2",
+    "descripcion": "IVA 5%",
+    "tasa": 0.05
+  }
+]

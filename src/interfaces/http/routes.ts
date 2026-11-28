@@ -2,14 +2,14 @@
  * Controladores HTTP versionados (`/api/v1/...`).
  *
  * Reglas aplicadas:
- *  - Toda entrada se valida con zod `.strict()` antes de tocar la aplicacion.
- *  - Los errores de dominio se mapean a codigos HTTP con mensajes amigables;
- *    nunca se devuelve un stack trace al cliente.
- *  - Sin estado de sesion en el servidor: el historial viaja en el body.
+ *  - Toda entrada se valida con zod `.strict()` antes de tocar el agente.
+ *  - Los errores se mapean a codigos HTTP con mensajes amigables; nunca se
+ *    devuelve un stack trace al cliente.
+ *  - Historial de chat en memoria por sessionId + bitacora en out/log.jsonl.
  */
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { ErrorDominio, esErrorDominio, mensajeSeguro } from '../../domain/errors.js';
+import { esErrorDominio, mensajeSeguro } from '../../domain/errors.js';
 import {
   chatAgenteEntradaSchema,
   decisionOrdenCompraEntradaSchema,
@@ -18,26 +18,42 @@ import {
 import type { Contenedor } from '../../composition/container.js';
 import type { OrquestadorAgente } from '../../agent/orchestrator.js';
 import { logger } from '../../infrastructure/logging/logger.js';
+import { agregarEntradaLog } from '../../out/escritor.js';
 import { registrarProteccionSesion, registrarRutasAuth } from './auth.js';
 
+/** Mapa acotado de sesiones en memoria (historial por sessionId). */
+const historiales = new Map<string, { rol: 'user' | 'assistant'; contenido: string }[]>();
+const MAX_SESIONES = 200;
+const MAX_MENSAJES = 40;
+
+function historialDe(sessionId: string): { rol: 'user' | 'assistant'; contenido: string }[] {
+  let h = historiales.get(sessionId);
+  if (h === undefined) {
+    if (historiales.size >= MAX_SESIONES) {
+      const primera = historiales.keys().next().value;
+      if (primera !== undefined) historiales.delete(primera);
+    }
+    h = [];
+    historiales.set(sessionId, h);
+  }
+  return h;
+}
+
 /** Mapeo estable codigo de error de dominio -> status HTTP. */
-function estadoHttp(error: ErrorDominio): number {
+function estadoHttp(error: { codigo: string }): number {
   switch (error.codigo) {
-    case 'SOLICITUD_NO_ENCONTRADA':
+    case 'CASO_NO_ENCONTRADO':
+    case 'DOCUMENTO_FALTANTE':
       return 404;
-    case 'ENTRADA_INVALIDA':
-    case 'EXPEDIENTE_INVALIDO':
-    case 'EXPEDIENTE_INCOMPLETO':
-      return 400;
-    case 'CONFIRMACION_HUMANA_REQUERIDA':
+    case 'CONFIRMACION_REQUERIDA':
       return 409;
-    case 'ORDEN_COMPRA_DUPLICADA':
-    case 'POLITICA_RETROACTIVA':
-    case 'PROVEEDOR_BLOQUEADO':
-    case 'TOPE_APROBACION_EXCEDIDO':
-    case 'APROBACION_INSUFICIENTE':
-    case 'INCONSISTENCIA_COTIZACION':
+    case 'NO_APTA_PARA_OC':
       return 422;
+    case 'PAYLOAD_INVALIDO':
+    case 'ENTRADA_INVALIDA':
+    case 'DOCUMENTO_INVALIDO':
+    case 'PAQUETE_INVALIDO':
+      return 400;
     case 'ERROR_SAP_ADAPTADOR':
       return 502;
     default:
@@ -63,16 +79,6 @@ function responderError(respuesta: FastifyReply, error: unknown, contexto: strin
   });
 }
 
-function validarSolicitudId(crudo: string): string {
-  if (!/^sol-\d{3}$/.test(crudo)) {
-    throw new ErrorDominio(
-      'ENTRADA_INVALIDA',
-      'El identificador de solicitud debe tener el formato sol-000.',
-    );
-  }
-  return crudo;
-}
-
 export interface DependenciasRutas {
   readonly contenedor: Contenedor;
   readonly orquestador: OrquestadorAgente;
@@ -85,9 +91,6 @@ export async function registrarRutas(
   const { contenedor, orquestador } = deps;
 
   // --- Autenticacion (node:crypto, cero dependencias nuevas) ---------------
-  // El guard se registra ANTES que cualquier ruta: en Fastify los hooks solo
-  // aplican a las rutas registradas despues de ellos. Se activa unicamente
-  // cuando existe AUTH_PASS_HASH (en npm test la API queda abierta).
   registrarProteccionSesion(app);
   registrarRutasAuth(app);
 
@@ -95,152 +98,205 @@ export async function registrarRutas(
   app.get('/health', async () => ({
     ok: true,
     servicio: 'agente-oc-sap-simulado',
-    version: '1.0.0',
+    version: '2.0.0',
     llm_configurado: contenedor.config.llmApiKey !== null,
     modelo: contenedor.config.llmModelo,
     timestamp: new Date().toISOString(),
   }));
 
-  // --- Bandeja paginada por cursor ----------------------------------------
+  // --- Bandeja de casos ----------------------------------------------------
   app.get('/api/v1/solicitudes', async (peticion: FastifyRequest, respuesta: FastifyReply) => {
     const analisis = paginacionQuerySchema.safeParse(peticion.query);
     if (!analisis.success) {
-      return responderError(
-        respuesta,
-        new ErrorDominio('ENTRADA_INVALIDA', 'Parametros de paginacion invalidos.'),
-        'listar-solicitudes',
-      );
+      return respuesta.status(400).send({
+        ok: false,
+        codigo: 'ENTRADA_INVALIDA',
+        mensaje: 'Parametros de paginacion invalidos.',
+        detalle: null,
+      });
     }
+    const limite = Math.min(Math.max(analisis.data.limit ?? 10, 1), 50);
+    const desde = analisis.data.cursor ?? '';
     try {
-      const pagina = await contenedor.listarSolicitudes.ejecutar(analisis.data);
-      return respuesta.send({ ok: true, ...pagina });
+      const casos = await contenedor.paquetes.listarCasos();
+      const filtrados = desde.length > 0 ? casos.filter((c) => c > desde) : casos;
+      const visibles = filtrados.slice(0, limite);
+      const items = await Promise.all(
+        visibles.map(async (caso) => {
+          try {
+            const paquete = await contenedor.paquetes.leerPaquete(caso);
+            return {
+              solicitud_id: caso,
+              estado_proceso: 'PENDIENTE_VALIDACION' as const,
+              solicitante: paquete.solicitud.solicitante,
+              proveedor: paquete.solicitud.proveedor_nombre,
+              centro_costo: paquete.solicitud.centro_costo,
+              total_estimado_cop: paquete.solicitud.valor_total,
+              tiene_factura_previa: paquete.factura !== null,
+              asunto_correo: paquete.correo.asunto,
+            };
+          } catch {
+            // Un caso ilegible no rompe la bandeja: se expone como pendiente.
+            return {
+              solicitud_id: caso,
+              estado_proceso: 'PENDIENTE_VALIDACION' as const,
+              solicitante: '(no legible)',
+              proveedor: '(no legible)',
+              centro_costo: '(no legible)',
+              total_estimado_cop: 0,
+              tiene_factura_previa: false,
+              asunto_correo: '(expediente ilegible)',
+            };
+          }
+        }),
+      );
+      const haySiguiente = filtrados.length > limite;
+      const ultimo = items[items.length - 1]?.solicitud_id ?? null;
+      return respuesta.send({
+        ok: true,
+        total: casos.length,
+        items,
+        next_cursor: haySiguiente && ultimo !== null ? ultimo : null,
+      });
     } catch (error) {
-      return responderError(respuesta, error, 'listar-solicitudes');
+      return responderError(respuesta, error, 'listar-casos');
     }
   });
 
-  // --- Expediente ---------------------------------------------------------
+  // --- Detalle del paquete -------------------------------------------------
   app.get(
-    '/api/v1/solicitudes/:solicitudId',
-    async (peticion: FastifyRequest<{ Params: { solicitudId: string } }>, respuesta) => {
+    '/api/v1/solicitudes/:caso',
+    async (peticion: FastifyRequest<{ Params: { caso: string } }>, respuesta) => {
       try {
-        const id = validarSolicitudId(peticion.params.solicitudId);
-        const expediente = await contenedor.leerExpediente.ejecutar(id);
-        return respuesta.send({ ok: true, expediente });
+        const paquete = await contenedor.paquetes.leerPaquete(peticion.params.caso.toLowerCase());
+        return respuesta.send({ ok: true, expediente: paquete });
       } catch (error) {
-        return responderError(respuesta, error, 'leer-expediente');
+        return responderError(respuesta, error, 'leer-paquete');
       }
     },
   );
 
-  // --- Validacion determinista -------------------------------------------
+  // --- Validacion RC1-RC10 (para la UI, sin LLM) ---------------------------
   app.post(
-    '/api/v1/solicitudes/:solicitudId/validar',
-    async (peticion: FastifyRequest<{ Params: { solicitudId: string } }>, respuesta) => {
+    '/api/v1/solicitudes/:caso/validar',
+    async (peticion: FastifyRequest<{ Params: { caso: string } }>, respuesta) => {
       try {
-        const id = validarSolicitudId(peticion.params.solicitudId);
-        const resultado = await contenedor.validarSolicitud.ejecutar(id);
+        const caso = peticion.params.caso.toLowerCase();
+        const paquete = await contenedor.paquetes.leerPaquete(caso);
+        const maestros = await contenedor.maestros.obtener();
+        const { validarReglas } = await import('../../domain/controles.js');
+        const resultado = validarReglas(paquete, maestros);
         return respuesta.send({ ok: true, ...resultado });
       } catch (error) {
-        return responderError(respuesta, error, 'validar-solicitud');
+        return responderError(respuesta, error, 'validar-caso');
       }
     },
   );
 
-  // --- Chat del agente (stateless) ---------------------------------------
+  // --- Chat del agente -----------------------------------------------------
   app.post('/api/v1/agent/chat', async (peticion: FastifyRequest, respuesta: FastifyReply) => {
     const analisis = chatAgenteEntradaSchema.safeParse(peticion.body ?? {});
     if (!analisis.success) {
-      return responderError(
-        respuesta,
-        new ErrorDominio(
-          'ENTRADA_INVALIDA',
-          'La peticion del agente no cumple el contrato esperado.',
-          analisis.error.issues
-            .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
-            .join(' | '),
-        ),
-        'chat-agente',
-      );
+      return respuesta.status(400).send({
+        ok: false,
+        codigo: 'ENTRADA_INVALIDA',
+        mensaje: 'La peticion del agente no cumple el contrato esperado.',
+        detalle: analisis.error.issues
+          .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
+          .join(' | '),
+      });
     }
+
+    const sessionId = analisis.data.solicitud_id ?? 'web';
+    const historial = historialDe(sessionId);
+    const mensaje = analisis.data.mensaje;
+    const confirmado = analisis.data.confirmado === true;
 
     try {
       const resultado = await orquestador.chatear({
-        mensaje: analisis.data.mensaje,
-        solicitudId: analisis.data.solicitud_id,
-        historial: analisis.data.historial,
+        mensaje,
+        sessionId,
+        historial,
+        confirmado,
       });
+      historial.push({ rol: 'user', contenido: mensaje });
+      historial.push({ rol: 'assistant', contenido: resultado.respuesta });
+      if (historial.length > MAX_MENSAJES) historial.splice(0, historial.length - MAX_MENSAJES);
+
+      void agregarEntradaLog(contenedor.config.outDir, {
+        ts: new Date().toISOString(),
+        sessionId,
+        tipo: 'agente',
+        motor: resultado.motor,
+        requiere_confirmacion: resultado.requiere_confirmacion,
+        oc: resultado.oc_emitida?.numero ?? null,
+      }).catch(() => undefined);
+
       return respuesta.send({ ok: true, ...resultado });
     } catch (error) {
       return responderError(respuesta, error, 'chat-agente');
     }
   });
 
-  // --- Decision humana: aprobar (emite OC) / rechazar (auditoria) --------
+  // --- Decision humana: aprobar (crea OC) / rechazar (solo registro) -------
   app.post('/api/v1/ordenes-compra', async (peticion: FastifyRequest, respuesta: FastifyReply) => {
     const analisis = decisionOrdenCompraEntradaSchema.safeParse(peticion.body ?? {});
     if (!analisis.success) {
-      return responderError(
-        respuesta,
-        new ErrorDominio(
-          'ENTRADA_INVALIDA',
-          'La decision no cumple el contrato esperado.',
-          analisis.error.issues
-            .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
-            .join(' | '),
-        ),
-        'decision-oc',
-      );
+      return respuesta.status(400).send({
+        ok: false,
+        codigo: 'ENTRADA_INVALIDA',
+        mensaje: 'La decision no cumple el contrato esperado.',
+        detalle: analisis.error.issues
+          .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
+          .join(' | '),
+      });
     }
-
-    const { solicitud_id: solicitudId, decision, confirmado_por: confirmadoPor, motivo } =
-      analisis.data;
+    const { solicitud_id: caso, decision, confirmado_por: confirmadoPor } = analisis.data;
 
     try {
       if (decision === 'RECHAZAR') {
-        const registro = await contenedor.registrarRechazo.ejecutar({
-          solicitudId,
-          confirmadoPorHumano: true,
-          confirmadoPor,
-          motivo,
+        await agregarEntradaLog(contenedor.config.outDir, {
+          ts: new Date().toISOString(),
+          sessionId: `ui:${confirmadoPor}`,
+          tipo: 'agente',
+          herramienta: 'rechazo_humano',
+          resultado_resumen: `${caso} rechazada por ${confirmadoPor}`,
         });
-        return respuesta.send({ ok: true, accion: 'RECHAZADA', registro });
+        return respuesta.send({ ok: true, accion: 'RECHAZADA', caso, confirmado_por: confirmadoPor });
       }
 
-      const resultado = await contenedor.emitirOrdenCompra.ejecutar({
-        solicitudId,
-        confirmadoPorHumano: true,
-        confirmadoPor,
+      // APROBAR: ejecuta el ciclo completo con confirmado=true (Human-in-the-Loop).
+      const resultado = await orquestador.chatear({
+        mensaje: `Procesa la solicitud ${caso} (confirmacion humana registrada por ${confirmadoPor}).`,
+        sessionId: `ui:${confirmadoPor}`,
+        confirmado: true,
       });
       return respuesta.send({
         ok: true,
         accion: 'OC_EMITIDA',
-        idempotente: resultado.idempotente,
-        orden: resultado.orden,
-        decision: resultado.decision,
+        idempotente: resultado.oc_emitida?.idempotente ?? false,
+        orden: resultado.oc_emitida ?? null,
+        respuesta: resultado.respuesta,
       });
     } catch (error) {
       return responderError(respuesta, error, 'decision-oc');
     }
   });
 
-  // --- Ordenes emitidas --------------------------------------------------
+  // --- Ordenes emitidas ----------------------------------------------------
   app.get('/api/v1/ordenes-compra', async (_peticion: FastifyRequest, respuesta: FastifyReply) => {
     try {
-      const ordenes = await contenedor.ordenes.listar();
+      const ordenes = await contenedor.sap.listar();
       return respuesta.send({ ok: true, total: ordenes.length, ordenes });
     } catch (error) {
       return responderError(respuesta, error, 'listar-ordenes');
     }
   });
 
-  // --- Auditoria de decisiones humanas ----------------------------------
-  app.get('/api/v1/auditoria', async (_peticion: FastifyRequest, respuesta: FastifyReply) => {
-    try {
-      const decisiones = await contenedor.auditoria.listar();
-      return respuesta.send({ ok: true, total: decisiones.length, decisiones });
-    } catch (error) {
-      return responderError(respuesta, error, 'listar-auditoria');
-    }
+  // --- Nueva sesion de chat ------------------------------------------------
+  app.post('/api/v1/sesiones', async (_peticion: FastifyRequest, respuesta: FastifyReply) => {
+    const { randomUUID } = await import('node:crypto');
+    return respuesta.send({ ok: true, sessionId: randomUUID() });
   });
 }
+

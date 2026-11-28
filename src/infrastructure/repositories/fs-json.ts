@@ -35,6 +35,14 @@ async function enCola<T>(ruta: string, operacion: () => Promise<T>): Promise<T> 
   return siguiente;
 }
 
+/**
+ * Variante publica para adaptadores (p. ej. SAP simulado con JSONL) que
+ * necesitan su propia seccion critica por archivo.
+ */
+export function enColaEscritura<T>(ruta: string, operacion: () => Promise<T>): Promise<T> {
+  return enCola(ruta, operacion);
+}
+
 export async function asegurarDirectorio(rutaArchivo: string): Promise<void> {
   await mkdir(dirname(rutaAbsoluta(rutaArchivo)), { recursive: true });
 }

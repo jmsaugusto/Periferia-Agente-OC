@@ -1,468 +1,591 @@
 /**
- * Herramientas (tools) del agente de compras.
+ * Herramientas del agente de ordenes de compra (contrato exacto del PRD 6.2/7).
  *
- * Cada herramienta es una funcion tipada y validada con zod que:
- *  - recibe un objeto `.strict()` (rechaza campos no declarados),
- *  - nunca lanza hacia el LLM: devuelve `{ok:true,...}` o
- *    `{ok:false, codigo, mensaje}` para que el modelo razone y reintente,
- *  - delega en un caso de uso (nunca accede a infraestructura directamente).
+ * Cada herramienta es un objeto con tres miembros:
+ *  - `description`: una frase (es lo unico que el modelo lee para decidir).
+ *  - `args`: esquemas zod con `.describe()`; el backend valida antes de ejecutar.
+ *  - `execute(args, ctx)`: devuelve SIEMPRE un string JSON
+ *    `{ ok: true, data }` o `{ ok: false, error }`. Nunca lanza.
  *
- * Se exporta ademas `TOOLS_OPENAI`: el JSON Schema que consume el ciclo de
- * Tool Calling del SDK de `openai`.
+ * El nombre que ve el modelo es `<archivo>_<export>`: `oc_leer_paquete`,
+ * `oc_validar`, `oc_construir_payload`, `oc_generar_evidencia`, `oc_crear`.
+ * `demo.ts` las importa y ejecuta sin modelo de lenguaje.
  */
 
 import { z } from 'zod';
-import { esErrorDominio, mensajeSeguro } from '../domain/errors.js';
 import {
-  crearOrdenCompraEntradaSchema,
-  leerExpedienteEntradaSchema,
-  listarSolicitudesEntradaSchema,
-  validarSolicitudEntradaSchema,
+  casoEntradaSchema,
+  validarEntradaSchema,
+  construirPayloadEntradaSchema,
+  generarEvidenciaEntradaSchema,
+  crearEntradaSchema,
+  ordenCompraSchema,
 } from '../domain/schemas.js';
+import { validarReglas } from '../domain/controles.js';
+import { esErrorDominio, ErrorDominio, mensajeSeguro } from '../domain/errors.js';
 import type {
-  Aprobacion,
-  CorreoOrigen,
-  CotizacionResumen,
-  DecisionValidacion,
-  FacturaResumen,
-  Solicitud,
+  Derivados,
+  Excepcion,
+  OrdenCompra,
+  Paquete,
+  ResultadoValidacion,
+  TrazabilidadPayload,
 } from '../domain/types.js';
-import type { Contenedor } from '../composition/container.js';
+import type { MaestrosRepository, PaquetesRepository } from '../domain/ports/index.js';
+import type { SapMockAdapter } from '../sap/mock.js';
+import {
+  agregarFilaControl,
+  generarEvidencia,
+  guardarTrazabilidad,
+} from '../out/escritor.js';
 import { logger } from '../infrastructure/logging/logger.js';
 
 // ---------------------------------------------------------------------------
-// Tipos de resultado
+// Contexto de ejecucion (contrato 6.2: ctx.directory = raiz del proyecto)
 // ---------------------------------------------------------------------------
 
-export interface FalloHerramienta {
-  readonly ok: false;
-  readonly codigo: string;
-  readonly mensaje: string;
-  readonly detalle?: string;
+export interface CtxHerramienta {
+  readonly directory: string;
+  readonly sessionId: string;
 }
 
-export interface ExitoListar {
-  readonly ok: true;
-  readonly items: readonly {
-    readonly solicitud_id: string;
-    readonly fecha_solicitud: string;
-    readonly solicitante: string;
-    readonly centro_costo: string;
-    readonly total_estimado_cop: number;
-    readonly tiene_factura_previa: boolean;
-    readonly estado_proceso: string;
-  }[];
-  readonly next_cursor: string | null;
-  readonly total: number;
-  readonly paginacion: string;
+interface Recursos {
+  readonly paquetes: PaquetesRepository;
+  readonly maestros: MaestrosRepository;
+  readonly sap: SapMockAdapter;
+  readonly outDir: string;
 }
 
-export interface ExitoLeerExpediente {
-  readonly ok: true;
-  readonly solicitud_id: string;
-  readonly solicitud: Solicitud;
-  readonly correo: CorreoOrigen | null;
-  readonly aprobacion: Aprobacion | null;
-  readonly cotizacion: CotizacionResumen | null;
-  readonly factura: FacturaResumen | null;
-  readonly total_estimado_cop: number;
-  readonly archivos_faltantes: readonly string[];
-  readonly nota: string;
+let recursos: Recursos | null = null;
+
+/** Inyecta los recursos compartidos (llamado por el contenedor de composicion). */
+export function registrarRecursosOc(valor: Recursos): void {
+  recursos = valor;
 }
 
-export interface ExitoValidar {
-  readonly ok: true;
-  readonly solicitud_id: string;
-  readonly veredicto: DecisionValidacion['veredicto'];
-  readonly elegible_para_oc: boolean;
-  readonly requiere_confirmacion_humana: boolean;
-  readonly escalar_a: string;
-  readonly resumen: string;
-  readonly controles: readonly {
-    readonly codigo: string;
-    readonly nombre: string;
-    readonly estado: string;
-    readonly severidad: string;
-    readonly detalle: string;
-  }[];
-  readonly controles_fallidos: readonly string[];
-  readonly totales: DecisionValidacion['totales'];
-  readonly propuesta_oc: DecisionValidacion['propuesta_oc'];
-  readonly instruccion: string;
-}
-
-export interface ExitoCrearOrden {
-  readonly ok: true;
-  readonly numero_oc: string;
-  readonly solicitud_id: string;
-  readonly idempotente: boolean;
-  readonly total_cop: number;
-  readonly proveedor_razon_social: string;
-  readonly confirmado_por: string;
-  readonly fecha_emision: string;
-  readonly sap: unknown;
-  readonly mensaje: string;
-}
-
-export type ResultadoListar = ExitoListar | FalloHerramienta;
-export type ResultadoLeerExpediente = ExitoLeerExpediente | FalloHerramienta;
-export type ResultadoValidar = ExitoValidar | FalloHerramienta;
-export type ResultadoCrearOrden = ExitoCrearOrden | FalloHerramienta;
-
-export interface TrazaHerramienta {
-  readonly herramienta: string;
-  readonly entrada: unknown;
-  readonly resultado: unknown;
-  readonly duracion_ms: number;
+function obtenerRecursos(): Recursos {
+  if (recursos === null) {
+    throw new ErrorDominio(
+      'ERROR_SAP_ADAPTADOR',
+      'Las herramientas OC no fueron inicializadas (falta registrarRecursosOc).',
+    );
+  }
+  return recursos;
 }
 
 // ---------------------------------------------------------------------------
-// Utilidades internas
+// Utilidades de resultado (execute nunca lanza)
 // ---------------------------------------------------------------------------
 
-function fallo(codigo: string, mensaje: string, detalle?: string): FalloHerramienta {
-  return detalle === undefined
-    ? { ok: false, codigo, mensaje }
-    : { ok: false, codigo, mensaje, detalle };
+function exito(data: unknown): string {
+  return JSON.stringify({ ok: true, data });
 }
 
-/** Convierte un error de zod en un fallo legible por el modelo. */
-function falloValidacion(error: z.ZodError): FalloHerramienta {
-  const detalle = error.issues
+function fallo(error: string): string {
+  return JSON.stringify({ ok: false, error: error.slice(0, 500) });
+}
+
+/** Ejecuta una operacion capturando cualquier error como `{ok:false,error}`. */
+async function ejecutarSeguro(operacion: () => Promise<unknown>): Promise<string> {
+  try {
+    return exito(await operacion());
+  } catch (error) {
+    if (esErrorDominio(error)) {
+      logger.warn('Fallo controlado en herramienta OC', { codigo: error.codigo });
+      return fallo(`${error.codigo}: ${error.message}`);
+    }
+    logger.error('Error inesperado en herramienta OC', {
+      detalle: mensajeSeguro(error).slice(0, 300),
+    });
+    return fallo(mensajeSeguro(error));
+  }
+}
+
+/** Valida argumentos con el esquema dado; devuelve el error listo para el modelo. */
+function validarArgs<T extends z.ZodTypeAny>(
+  esquema: T,
+  args: unknown,
+): { ok: true; data: z.infer<T> } | { ok: false; respuesta: string } {
+  const analisis = esquema.safeParse(args);
+  if (analisis.success) return { ok: true, data: analisis.data };
+  const detalle = analisis.error.issues
     .map((issue) => `${issue.path.join('.') || '(raiz)'}: ${issue.message}`)
     .join(' | ');
-  return fallo('ENTRADA_INVALIDA', 'Los argumentos de la herramienta no son validos.', detalle);
+  return { ok: false, respuesta: fallo(`ENTRADA_INVALIDA: ${detalle.slice(0, 400)}`) };
 }
 
-/** Convierte cualquier excepcion en un fallo seguro (sin stack traces). */
-function falloInesperado(error: unknown, herramienta: string): FalloHerramienta {
-  if (esErrorDominio(error)) {
-    return fallo(error.codigo, error.message, error.detalle ?? undefined);
-  }
-  logger.error('Error inesperado en herramienta', { herramienta });
-  return fallo('ERROR_INTERNO', mensajeSeguro(error));
+function normalizarCaso(caso: string): string {
+  return caso.trim().toLowerCase();
 }
 
 // ---------------------------------------------------------------------------
-// 1. listar_solicitudes
+// 1. leer_paquete (oc_leer_paquete) - HU-1, seccion 7.2
 // ---------------------------------------------------------------------------
 
-/**
- * Lista la bandeja de solicitudes con paginacion por cursor.
- * Maximo 50 elementos por pagina (regla 02: nunca listar sin limite).
- */
-export async function listarSolicitudes(
-  contenedor: Contenedor,
-  entradaDesconocida: unknown,
-): Promise<ResultadoListar> {
-  const analisis = listarSolicitudesEntradaSchema.safeParse(entradaDesconocida);
-  if (!analisis.success) return falloValidacion(analisis.error);
+export const leer_paquete = {
+  description:
+    'Lee y normaliza el paquete completo del caso: correo, solicitud, cotizacion, aprobacion y factura (null si falta un adjunto).',
+  args: {
+    caso: z
+      .string()
+      .describe('Nombre de la carpeta del caso en fixtures/reto-03/solicitudes/ (ej. sol-001)'),
+  },
+  async execute(args: { caso: string }, ctx: CtxHerramienta): Promise<string> {
+    const validacion = validarArgs(casoEntradaSchema, args);
+    if (!validacion.ok) return validacion.respuesta;
+    const caso = normalizarCaso(validacion.data.caso);
 
-  try {
-    const pagina = await contenedor.listarSolicitudes.ejecutar(analisis.data);
-    return {
-      ok: true,
-      items: pagina.items.map((item) => ({
-        solicitud_id: item.solicitud_id,
-        fecha_solicitud: item.fecha_solicitud,
-        solicitante: item.solicitante,
-        centro_costo: item.centro_costo,
-        total_estimado_cop: item.total_estimado_cop,
-        tiene_factura_previa: item.tiene_factura_previa,
-        estado_proceso: item.estado_proceso,
-      })),
-      next_cursor: pagina.next_cursor,
-      total: pagina.total,
-      paginacion:
-        pagina.next_cursor === null
-          ? 'No hay mas paginas disponibles.'
-          : `Para la siguiente pagina invoca listar_solicitudes con cursor="${pagina.next_cursor}".`,
-    };
-  } catch (error) {
-    return falloInesperado(error, 'listar_solicitudes');
-  }
-}
-
-// ---------------------------------------------------------------------------
-// 2. leer_expediente_solicitud
-// ---------------------------------------------------------------------------
-
-/**
- * Devuelve el expediente de una solicitud: correo de origen, solicitud,
- * cotizacion, aprobacion y (si existe) factura del proveedor.
- */
-export async function leerExpedienteSolicitud(
-  contenedor: Contenedor,
-  entradaDesconocida: unknown,
-): Promise<ResultadoLeerExpediente> {
-  const analisis = leerExpedienteEntradaSchema.safeParse(entradaDesconocida);
-  if (!analisis.success) return falloValidacion(analisis.error);
-
-  try {
-    const expediente = await contenedor.leerExpediente.ejecutar(analisis.data.solicitud_id);
-    return {
-      ok: true,
-      solicitud_id: expediente.solicitud_id,
-      solicitud: expediente.solicitud,
-      correo: expediente.correo,
-      aprobacion: expediente.aprobacion,
-      cotizacion: expediente.cotizacion,
-      factura: expediente.factura,
-      total_estimado_cop: expediente.total_estimado_cop,
-      archivos_faltantes: expediente.archivos_faltantes,
-      nota:
-        expediente.factura === null
-          ? 'El expediente NO contiene factura del proveedor (compra no retroactiva).'
-          : 'El expediente contiene factura del proveedor: verifica el control de retroactividad con validar_maestros_y_controles.',
-    };
-  } catch (error) {
-    return falloInesperado(error, 'leer_expediente_solicitud');
-  }
-}
-
-// ---------------------------------------------------------------------------
-// 3. validar_maestros_y_controles
-// ---------------------------------------------------------------------------
-
-/**
- * Ejecuta los diez controles deterministas contra los maestros SAP.
- * Es la unica fuente de verdad sobre si una solicitud puede generar OC.
- */
-export async function validarMaestrosYControles(
-  contenedor: Contenedor,
-  entradaDesconocida: unknown,
-): Promise<ResultadoValidar> {
-  const analisis = validarSolicitudEntradaSchema.safeParse(entradaDesconocida);
-  if (!analisis.success) return falloValidacion(analisis.error);
-
-  try {
-    const { decision } = await contenedor.validarSolicitud.ejecutar(analisis.data.solicitud_id);
-    return {
-      ok: true,
-      solicitud_id: decision.solicitud_id,
-      veredicto: decision.veredicto,
-      elegible_para_oc: decision.elegible_para_oc,
-      requiere_confirmacion_humana: decision.requiere_confirmacion_humana,
-      escalar_a: decision.escalar_a,
-      resumen: decision.resumen,
-      controles: decision.controles.map((control) => ({
-        codigo: control.codigo,
-        nombre: control.nombre,
-        estado: control.estado,
-        severidad: control.severidad,
-        detalle: control.detalle,
-      })),
-      controles_fallidos: decision.controles_fallidos,
-      totales: decision.totales,
-      propuesta_oc: decision.propuesta_oc,
-      instruccion:
-        decision.veredicto === 'LISTO_PARA_OC'
-          ? 'La solicitud es elegible. Presenta la propuesta de OC al humano y solicita confirmacion explicita ANTES de invocar crear_orden_compra_sap.'
-          : 'NO es posible emitir orden de compra. Explica al humano el motivo usando los controles fallidos y no llames a crear_orden_compra_sap.',
-    };
-  } catch (error) {
-    return falloInesperado(error, 'validar_maestros_y_controles');
-  }
-}
-
-// ---------------------------------------------------------------------------
-// 4. crear_orden_compra_sap
-// ---------------------------------------------------------------------------
-
-/**
- * Emite la orden de compra en el SAP simulado.
- *
- * Doble candado de seguridad:
- *  - `confirmado_por_humano` es `z.literal(true)`: un `false` o su ausencia se
- *    rechaza en el esquema antes de llegar al caso de uso.
- *  - El caso de uso revalida los controles en el instante de la emision, de modo
- *    que un cambio de maestros invalida la operacion aunque el humano confirme.
- * La emision es idempotente: reintentar devuelve la misma OC con
- * `idempotente: true`.
- */
-export async function crearOrdenCompraSap(
-  contenedor: Contenedor,
-  entradaDesconocida: unknown,
-): Promise<ResultadoCrearOrden> {
-  const analisis = crearOrdenCompraEntradaSchema.safeParse(entradaDesconocida);
-  if (!analisis.success) {
-    const error = falloValidacion(analisis.error);
-    const esConfirmacion =
-      error.detalle !== undefined && error.detalle.includes('confirmado_por_humano');
-    if (!esConfirmacion) return error;
-    return {
-      ...error,
-      codigo: 'CONFIRMACION_HUMANA_REQUERIDA',
-      mensaje:
-        'La emision de una orden de compra exige confirmacion explicita de un humano. Solicita al usuario que apruebe la OC en la interfaz y vuelve a intentarlo.',
-    };
-  }
-
-  try {
-    const resultado = await contenedor.emitirOrdenCompra.ejecutar({
-      solicitudId: analisis.data.solicitud_id,
-      confirmadoPorHumano: analisis.data.confirmado_por_humano,
-      confirmadoPor: analisis.data.confirmado_por,
+    return ejecutarSeguro(async () => {
+      const r = obtenerRecursos();
+      void ctx;
+      const paquete = await r.paquetes.leerPaquete(caso);
+      // El paquete se devuelve SIN la clave 'caso' para respetar el schema 7.2.
+      return paquete;
     });
+  },
+};
 
-    return {
-      ok: true,
-      numero_oc: resultado.orden.numero_oc,
-      solicitud_id: resultado.orden.solicitud_id,
-      idempotente: resultado.idempotente,
-      total_cop: resultado.orden.total_cop,
-      proveedor_razon_social: resultado.orden.proveedor_razon_social,
-      confirmado_por: resultado.orden.confirmado_por,
-      fecha_emision: resultado.orden.fecha_emision,
-      sap: resultado.orden.sap,
-      mensaje: resultado.idempotente
-        ? `La orden ${resultado.orden.numero_oc} ya existia para ${resultado.orden.solicitud_id}; se devuelve la misma orden (operacion idempotente, no se duplico en SAP).`
-        : `Orden de compra ${resultado.orden.numero_oc} creada en SAP para ${resultado.orden.solicitud_id} por ${resultado.orden.total_cop} COP.`,
-    };
-  } catch (error) {
-    return falloInesperado(error, 'crear_orden_compra_sap');
-  }
+/** Alias requerido por la convencion de nombres `oc_<export>`. */
+export const oc_leer_paquete = leer_paquete;
+
+// ---------------------------------------------------------------------------
+// 2. validar (oc_validar) - HU-2, reglas RC1..RC10 de la seccion 7.3
+// ---------------------------------------------------------------------------
+
+export const validar = {
+  description:
+    'Ejecuta las reglas de control RC1-RC10 contra los maestros y devuelve { apta, bloqueos[], confirmaciones[], derivados, retroactiva }.',
+  args: {
+    caso: z.string().describe('Nombre de la carpeta del caso (ej. sol-004)'),
+    paquete: z.unknown().describe('Paquete normalizado devuelto por oc_leer_paquete'),
+  },
+  async execute(args: { caso: string; paquete: unknown }, ctx: CtxHerramienta): Promise<string> {
+    const validacion = validarArgs(validarEntradaSchema, args);
+    if (!validacion.ok) return validacion.respuesta;
+    const caso = normalizarCaso(validacion.data.caso);
+    const paquete = validacion.data.paquete as Paquete;
+
+    return ejecutarSeguro(async () => {
+      const r = obtenerRecursos();
+      void ctx;
+      const maestros = await r.maestros.obtener();
+      const resultado = validarReglas(paquete, maestros);
+      return { caso, ...resultado } satisfies ResultadoValidacion & { caso: string };
+    });
+  },
+};
+
+/** Alias requerido por la convencion de nombres `oc_<export>`. */
+export const oc_validar = validar;
+
+// ---------------------------------------------------------------------------
+// 3. construir_payload (oc_construir_payload) - HU-3, payload 7.4
+// ---------------------------------------------------------------------------
+
+const MAX_DESCRIPCION = 40;
+
+function referenciaCotizacion(paquete: Paquete): string | null {
+  if (paquete.cotizacion === null) return null;
+  const linea = /^COTIZACI[OÓ]N\s+(.+)$/im.exec(paquete.cotizacion.texto);
+  const numero = linea?.[1]?.trim();
+  return numero !== undefined && numero.length > 0 ? numero : null;
 }
 
-// ---------------------------------------------------------------------------
-// Descriptor de herramientas para el ciclo de Tool Calling
-// ---------------------------------------------------------------------------
-
-/**
- * Herramientas en JSON Schema para el SDK de OpenAI.
- * Se declaran explicitamente (en lugar de derivarlas de zod) para controlar el
- * texto exacto que ve el modelo: descripciones imperativas y enums cerrados que
- * le impiden inventar parametros.
- */
-export const TOOLS_OPENAI = [
-  {
-    type: 'function' as const,
-    function: {
-      name: 'listar_solicitudes',
-      description:
-        'Lista las solicitudes de compra de la bandeja, paginadas por cursor. Usala cuando el usuario pida ver que solicitudes hay o cuando no conozca el identificador.',
-      parameters: {
-        type: 'object',
-        properties: {
-          cursor: {
-            type: 'string',
-            description:
-              'Cursor opaco devuelto por una llamada anterior. Omitelo para la primera pagina.',
-          },
-          limit: {
-            type: 'integer',
-            minimum: 1,
-            maximum: 50,
-            description: 'Cantidad de solicitudes a devolver (1-50, por defecto 10).',
-          },
-        },
-        required: [],
-        additionalProperties: false,
-      },
-    },
-  },
-  {
-    type: 'function' as const,
-    function: {
-      name: 'leer_expediente_solicitud',
-      description:
-        'Lee el expediente completo de una solicitud: correo de origen, datos de la solicitud, cotizacion, aprobacion y factura del proveedor si existe. Usala para entender el caso antes de validar.',
-      parameters: {
-        type: 'object',
-        properties: {
-          solicitud_id: {
-            type: 'string',
-            pattern: '^sol-[0-9]{3}$',
-            description: 'Identificador de la solicitud, por ejemplo sol-001.',
-          },
-        },
-        required: ['solicitud_id'],
-        additionalProperties: false,
-      },
-    },
-  },
-  {
-    type: 'function' as const,
-    function: {
-      name: 'validar_maestros_y_controles',
-      description:
-        'Ejecuta los 10 controles obligatorios contra los maestros SAP (proveedor activo, centro de costo, IVA, condicion de pago, tope de aprobacion, aprobacion del lider, consistencia de montos, no retroactividad y duplicidad). Es la UNICA fuente de verdad sobre si se puede emitir la OC.',
-      parameters: {
-        type: 'object',
-        properties: {
-          solicitud_id: {
-            type: 'string',
-            pattern: '^sol-[0-9]{3}$',
-            description: 'Identificador de la solicitud a validar.',
-          },
-        },
-        required: ['solicitud_id'],
-        additionalProperties: false,
-      },
-    },
-  },
-  {
-    type: 'function' as const,
-    function: {
-      name: 'crear_orden_compra_sap',
-      description:
-        'Emite la orden de compra en SAP. SOLO debe invocarse despues de que validar_maestros_y_controles devuelva veredicto LISTO_PARA_OC y de que el usuario haya confirmado explicitamente la aprobacion en la interfaz. Si no hay confirmacion humana, NO la invoques.',
-      parameters: {
-        type: 'object',
-        properties: {
-          solicitud_id: {
-            type: 'string',
-            pattern: '^sol-[0-9]{3}$',
-            description: 'Identificador de la solicitud aprobada.',
-          },
-          confirmado_por_humano: {
-            type: 'boolean',
-            enum: [true],
-            description:
-              'Debe ser exactamente true. Solo se envia tras la confirmacion explicita del usuario en la interfaz.',
-          },
-          confirmado_por: {
-            type: 'string',
-            description: 'Nombre o documento del humano que confirma la emision.',
-          },
-          idempotency_key: {
-            type: 'string',
-            description: 'Opcional. Clave de idempotencia para reintentos seguros.',
-          },
-        },
-        required: ['solicitud_id', 'confirmado_por_humano', 'confirmado_por'],
-        additionalProperties: false,
-      },
-    },
-  },
-] as const;
-
-export type NombreHerramienta = (typeof TOOLS_OPENAI)[number]['function']['name'];
-
-/**
- * Despachador unico: el orquestador llama aqui con el nombre y los argumentos
- * crudos devueltos por el LLM. Toda la validacion ocurre dentro de cada tool.
- */
-export async function ejecutarHerramienta(
-  contenedor: Contenedor,
-  nombre: string,
-  argumentos: unknown,
-): Promise<unknown> {
-  switch (nombre) {
-    case 'listar_solicitudes':
-      return listarSolicitudes(contenedor, argumentos);
-    case 'leer_expediente_solicitud':
-      return leerExpedienteSolicitud(contenedor, argumentos);
-    case 'validar_maestros_y_controles':
-      return validarMaestrosYControles(contenedor, argumentos);
-    case 'crear_orden_compra_sap':
-      return crearOrdenCompraSap(contenedor, argumentos);
-    default:
-      return fallo(
-        'HERRAMIENTA_DESCONOCIDA',
-        `La herramienta "${nombre}" no existe. Disponibles: listar_solicitudes, leer_expediente_solicitud, validar_maestros_y_controles, crear_orden_compra_sap.`,
-      );
+function construirExcepciones(
+  validacion: ResultadoValidacion,
+  paquete: Paquete,
+  derivados: Derivados,
+): Excepcion[] {
+  const excepciones: Excepcion[] = [];
+  for (const c of validacion.confirmaciones) {
+    excepciones.push({ codigo: c.codigo, detalle: c.detalle, confirmado_por: null });
   }
+  if (validacion.retroactiva) {
+    excepciones.push({
+      codigo: 'RETROACTIVA',
+      detalle: `Factura ${paquete.factura?.numero ?? '(sin numero)'} anterior a la solicitud; OC retroactiva.`,
+      confirmado_por: null,
+    });
+  }
+  if (derivados.indicador_iva !== null) {
+    excepciones.push({
+      codigo: 'RC6_DERIVADO',
+      detalle: `Indicador de IVA derivado del proveedor: ${derivados.indicador_iva}.`,
+      confirmado_por: null,
+    });
+  }
+  if (derivados.condiciones_pago !== null) {
+    excepciones.push({
+      codigo: 'RC7_DERIVADO',
+      detalle: `Condiciones de pago derivadas del proveedor: ${derivados.condiciones_pago}.`,
+      confirmado_por: null,
+    });
+  }
+  return excepciones;
+}
+
+function construirCamposTrazabilidad(
+  paquete: Paquete,
+  payload: OrdenCompra,
+  derivados: Derivados,
+): TrazabilidadPayload['campos'] {
+  return {
+    'referencia.solicitud_id': { valor: payload.referencia.solicitud_id, fuente: 'solicitud' },
+    'referencia.correo_id': { valor: payload.referencia.correo_id, fuente: 'correo' },
+    'referencia.cotizacion_ref': { valor: payload.referencia.cotizacion_ref, fuente: 'cotizacion' },
+    sociedad: { valor: payload.sociedad, fuente: 'configuracion (PRD 7.4)' },
+    organizacion_compras: { valor: payload.organizacion_compras, fuente: 'configuracion (PRD 7.4)' },
+    'proveedor.codigo_sap': { valor: payload.proveedor.codigo_sap, fuente: 'maestro.proveedores' },
+    'proveedor.nit': { valor: payload.proveedor.nit, fuente: 'solicitud + maestro.proveedores' },
+    'proveedor.nombre': { valor: payload.proveedor.nombre, fuente: 'maestro.proveedores' },
+    moneda: { valor: payload.moneda, fuente: 'solicitud' },
+    condiciones_pago: {
+      valor: payload.condiciones_pago,
+      fuente: derivados.condiciones_pago !== null ? 'derivado (maestro.proveedores)' : 'solicitud',
+    },
+    'aprobador.email': { valor: payload.aprobador.email, fuente: 'maestro.centros_costo' },
+    'aprobador.fecha_aprobacion': { valor: payload.aprobador.fecha_aprobacion, fuente: 'aprobacion' },
+    'aprobador.evidencia_sha256': {
+      valor: payload.aprobador.evidencia_sha256,
+      fuente: 'derivado (out/<caso>/aprobacion.txt)',
+    },
+    'posiciones[0].descripcion': {
+      valor: payload.posiciones[0]?.descripcion,
+      fuente: 'solicitud (truncada a 40)',
+    },
+    'posiciones[0].cantidad': { valor: payload.posiciones[0]?.cantidad, fuente: 'solicitud' },
+    'posiciones[0].unidad': { valor: payload.posiciones[0]?.unidad, fuente: 'derivado (PRD 7.4)' },
+    'posiciones[0].precio_unitario': { valor: payload.posiciones[0]?.precio_unitario, fuente: 'solicitud' },
+    'posiciones[0].centro_costo': { valor: payload.posiciones[0]?.centro_costo, fuente: 'solicitud' },
+    'posiciones[0].subarea': { valor: payload.posiciones[0]?.subarea, fuente: 'solicitud' },
+    'posiciones[0].indicador_iva': {
+      valor: payload.posiciones[0]?.indicador_iva,
+      fuente: derivados.indicador_iva !== null ? 'derivado (maestro.proveedores)' : 'solicitud',
+    },
+    total: { valor: paquete.solicitud.valor_total, fuente: 'solicitud' },
+  };
+}
+
+export const construir_payload = {
+  description:
+    'Construye el payload exacto de la orden de compra (7.4), lo valida con zod, guarda out/<caso>/trazabilidad.json y devuelve el objeto OrdenCompra con su ruta de trazabilidad.',
+  args: {
+    caso: z.string().describe('Nombre de la carpeta del caso (ej. sol-001)'),
+    paquete: z.unknown().describe('Paquete normalizado devuelto por oc_leer_paquete'),
+    derivados: z
+      .object({
+        indicador_iva: z.string().nullable().describe('Indicador de IVA derivado (o null)'),
+        condiciones_pago: z.string().nullable().describe('Condiciones de pago derivadas (o null)'),
+        detalle: z.array(z.string()).describe('Notas de derivacion para la trazabilidad'),
+      })
+      .describe('Valores derivados devueltos por oc_validar'),
+  },
+  async execute(
+    args: {
+      caso: string;
+      paquete: unknown;
+      derivados: { indicador_iva: string | null; condiciones_pago: string | null; detalle: string[] };
+    },
+    ctx: CtxHerramienta,
+  ): Promise<string> {
+    const validacion = validarArgs(construirPayloadEntradaSchema, args);
+    if (!validacion.ok) return validacion.respuesta;
+    const caso = normalizarCaso(validacion.data.caso);
+    const paquete = validacion.data.paquete as Paquete;
+    const derivados = validacion.data.derivados as Derivados;
+    void ctx;
+    return ejecutarSeguro(async () => {
+      const r = obtenerRecursos();
+      const maestros = await r.maestros.obtener();
+      const decision = validarReglas(paquete, maestros);
+      const nitSolicitud = (paquete.solicitud.proveedor_nit ?? '').replace(/[.\s]/g, '');
+      const proveedor =
+        maestros.proveedores.find(
+          (p) => p.nit.replace(/[.\s]/g, '') === nitSolicitud && nitSolicitud.length > 0,
+        ) ??
+        maestros.proveedores.find(
+          (p) =>
+            p.nombre.localeCompare(paquete.solicitud.proveedor_nombre, 'es', {
+              sensitivity: 'base',
+            }) === 0,
+        );
+      if (proveedor === undefined) {
+        throw new ErrorDominio(
+          'NO_APTA_PARA_OC',
+          'No es posible construir el payload: el proveedor no esta en el maestro (RC1).',
+        );
+      }
+      const centro = maestros.centros_costo.find(
+        (c) => c.centro_costo === paquete.solicitud.centro_costo,
+      );
+      const deAprobador = paquete.aprobacion?.de ?? '';
+      const aprobador =
+        centro?.aprobadores.find((a) => a.email.toLowerCase() === deAprobador.toLowerCase()) ??
+        centro?.aprobadores.find((a) =>
+          deAprobador.toLowerCase().startsWith(a.email.toLowerCase().split('@')[0] ?? ''),
+        );
+      const evidencia = paquete.aprobacion
+        ? await generarEvidencia(r.outDir, caso, {
+            de: paquete.aprobacion.de,
+            para: paquete.aprobacion.para,
+            fecha: paquete.aprobacion.fecha,
+            asunto: paquete.aprobacion.asunto,
+            cuerpo: paquete.aprobacion.texto,
+          })
+        : null;
+      const iva =
+        derivados.indicador_iva ?? paquete.solicitud.indicador_iva ?? proveedor.indicador_iva_default;
+      const pago =
+        derivados.condiciones_pago ??
+        paquete.solicitud.condiciones_pago ??
+        proveedor.condiciones_pago_default;
+      const descripcionCruda = paquete.solicitud.descripcion;
+      const descripcion =
+        descripcionCruda.length > MAX_DESCRIPCION
+          ? `${descripcionCruda.slice(0, MAX_DESCRIPCION - 1)}…`
+          : descripcionCruda;
+      const payload: OrdenCompra = {
+        referencia: {
+          solicitud_id: paquete.solicitud.solicitud_id,
+          correo_id: paquete.correo.id,
+          cotizacion_ref: referenciaCotizacion(paquete),
+        },
+        sociedad: '1000',
+        organizacion_compras: '1000',
+        proveedor: { codigo_sap: proveedor.codigo_sap, nit: proveedor.nit, nombre: proveedor.nombre },
+        moneda: paquete.solicitud.moneda,
+        condiciones_pago: pago,
+        aprobador: {
+          email: aprobador?.email ?? deAprobador,
+          fecha_aprobacion: paquete.aprobacion?.fecha ?? paquete.solicitud.fecha_solicitud,
+          evidencia_sha256: evidencia?.sha256 ?? 'SIN_EVIDENCIA',
+        },
+        posiciones: [
+          {
+            numero: 10,
+            descripcion,
+            cantidad: paquete.solicitud.cantidad,
+            unidad: 'UN',
+            precio_unitario: paquete.solicitud.valor_unitario,
+            centro_costo: paquete.solicitud.centro_costo,
+            subarea: paquete.solicitud.subarea,
+            indicador_iva: iva,
+          },
+        ],
+        excepciones: construirExcepciones(decision, paquete, derivados),
+      };
+      const analisis = ordenCompraSchema.safeParse(payload);
+      if (!analisis.success) {
+        const detalle = analisis.error.issues
+          .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
+          .join(' | ');
+        throw new ErrorDominio(
+          'PAYLOAD_INVALIDO',
+          'El payload construido no pasa el esquema 7.4.',
+          detalle.slice(0, 500),
+        );
+      }
+      const trazabilidad: TrazabilidadPayload = {
+        caso,
+        generado_en: new Date().toISOString(),
+        solicitud_id: paquete.solicitud.solicitud_id,
+        campos: construirCamposTrazabilidad(paquete, payload, derivados),
+        payload,
+      };
+      const rutaTrazabilidad = await guardarTrazabilidad(r.outDir, caso, trazabilidad);
+      return {
+        caso,
+        payload,
+        trazabilidad: rutaTrazabilidad,
+        apta: decision.apta,
+        confirmaciones: decision.confirmaciones,
+      };
+    });
+  },
+};
+
+/** Alias requerido por la convencion de nombres `oc_<export>`. */
+export const oc_construir_payload = construir_payload;
+
+// ---------------------------------------------------------------------------
+// 4. generar_evidencia (oc_generar_evidencia) - HU-4
+// ---------------------------------------------------------------------------
+
+export const generar_evidencia = {
+  description:
+    'Genera out/<caso>/aprobacion.txt con encabezados (de, para, fecha, asunto), cuerpo y sha256 del contenido (y aprobacion.pdf); devuelve { ruta, sha256 }.',
+  args: {
+    caso: z.string().describe('Nombre de la carpeta del caso (ej. sol-001)'),
+  },
+  async execute(args: { caso: string }, ctx: CtxHerramienta): Promise<string> {
+    const validacion = validarArgs(generarEvidenciaEntradaSchema, args);
+    if (!validacion.ok) return validacion.respuesta;
+    const caso = normalizarCaso(validacion.data.caso);
+
+    return ejecutarSeguro(async () => {
+      const r = obtenerRecursos();
+      void ctx;
+      const paquete = await r.paquetes.leerPaquete(caso);
+      if (paquete.aprobacion === null) {
+        throw new ErrorDominio(
+          'DOCUMENTO_FALTANTE',
+          'No hay aprobacion en el paquete: nada que certificar.',
+        );
+      }
+      const evidencia = await generarEvidencia(r.outDir, caso, {
+        de: paquete.aprobacion.de,
+        para: paquete.aprobacion.para,
+        fecha: paquete.aprobacion.fecha,
+        asunto: paquete.aprobacion.asunto,
+        cuerpo: paquete.aprobacion.texto,
+      });
+      return {
+        ruta: evidencia.ruta_txt,
+        ruta_pdf: evidencia.ruta_pdf,
+        sha256: evidencia.sha256,
+      };
+    });
+  },
+};
+
+/** Alias requerido por la convencion de nombres `oc_<export>`. */
+export const oc_generar_evidencia = generar_evidencia;
+
+// ---------------------------------------------------------------------------
+// 5. crear (oc_crear) - HU-5: doble candado + idempotencia + control.csv
+// ---------------------------------------------------------------------------
+
+export const crear = {
+  description:
+    'Crea la OC en SAP simulado solo si apta=true y (sin confirmaciones o confirmado=true); asigna numero secuencial desde 4500000001, es idempotente por solicitud_id y agrega la fila en out/control.csv.',
+  args: {
+    caso: z.string().describe('Nombre de la carpeta del caso (ej. sol-001)'),
+    payload: z.unknown().describe('Payload OrdenCompra devuelto por oc_construir_payload'),
+    confirmado: z
+      .boolean()
+      .optional()
+      .describe('true solo si el humano confirmo explicitamente las pendencias'),
+  },
+  async execute(
+    args: { caso: string; payload: unknown; confirmado?: boolean | undefined },
+    ctx: CtxHerramienta,
+  ): Promise<string> {
+    const validacion = validarArgs(crearEntradaSchema, args);
+    if (!validacion.ok) return validacion.respuesta;
+    const caso = normalizarCaso(validacion.data.caso);
+
+    return ejecutarSeguro(async () => {
+      const r = obtenerRecursos();
+
+      // 1) El payload debe ser exactamente el esquema 7.4.
+      const analisisPayload = ordenCompraSchema.safeParse(validacion.data.payload);
+      if (!analisisPayload.success) {
+        const detalle = analisisPayload.error.issues
+          .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
+          .join(' | ');
+        throw new ErrorDominio(
+          'PAYLOAD_INVALIDO',
+          'El payload no cumple el esquema de la seccion 7.4.',
+          detalle.slice(0, 400),
+        );
+      }
+      const payload = analisisPayload.data as OrdenCompra;
+
+      // 2) Revalida las reglas con el paquete actual (fuente de verdad).
+      const paquete = await r.paquetes.leerPaquete(caso);
+      const maestros = await r.maestros.obtener();
+      const decision = validarReglas(paquete, maestros);
+
+      // 3) Candado 1: apta.
+      if (!decision.apta) {
+        await agregarFilaControl(r.outDir, {
+          solicitud_id: paquete.solicitud.solicitud_id,
+          resultado: 'BLOQUEADA',
+          numero_oc: null,
+          retroactiva: decision.retroactiva,
+          bloqueos: decision.bloqueos.map((b) => `${b.codigo}: ${b.razon}`),
+          confirmaciones: decision.confirmaciones.map((c) => c.codigo),
+          ts: new Date().toISOString(),
+        });
+        throw new ErrorDominio(
+          'NO_APTA_PARA_OC',
+          `La solicitud no es apta (${decision.bloqueos.map((b) => b.codigo).join(', ')}); no se crea la OC.`,
+        );
+      }
+
+      // 4) Candado 2: confirmaciones pendientes exigen confirmado === true.
+      const requiereConfirmacion = decision.confirmaciones.length > 0;
+      const confirmado = validacion.data.confirmado === true;
+      if (requiereConfirmacion && !confirmado) {
+        await agregarFilaControl(r.outDir, {
+          solicitud_id: paquete.solicitud.solicitud_id,
+          resultado: 'PENDIENTE_CONFIRMACION',
+          numero_oc: null,
+          retroactiva: decision.retroactiva,
+          bloqueos: [],
+          confirmaciones: decision.confirmaciones.map((c) => c.codigo),
+          ts: new Date().toISOString(),
+        });
+        throw new ErrorDominio(
+          'CONFIRMACION_REQUERIDA',
+          `Hay ${decision.confirmaciones.length} confirmacion(es) pendiente(s) (${decision.confirmaciones
+            .map((c) => c.codigo)
+            .join(', ')}); el agente no puede crear la OC sin el consentimiento del humano.`,
+        );
+      }
+
+      // 5) Sellado de excepciones y creacion idempotente en el SAP simulado.
+      const sellado: OrdenCompra = {
+        ...payload,
+        excepciones: payload.excepciones.map((e) => ({
+          ...e,
+          confirmado_por:
+            requiereConfirmacion && confirmado ? `sesion:${ctx.sessionId}` : e.confirmado_por,
+        })),
+      };
+
+      const previa = await r.sap.buscarOrdenPorReferencia(payload.referencia.solicitud_id);
+      const resultado = await r.sap.crearOrden(sellado);
+      const idempotente = previa !== null;
+      await agregarFilaControl(r.outDir, {
+        solicitud_id: payload.referencia.solicitud_id,
+        resultado: idempotente ? 'OC_IDEMPOTENTE' : 'OC_CREADA',
+        numero_oc: resultado.numero_oc,
+        retroactiva: decision.retroactiva,
+        bloqueos: [],
+        confirmaciones: decision.confirmaciones.map((c) => c.codigo),
+        ts: new Date().toISOString(),
+      });
+
+      return {
+        numero_oc: resultado.numero_oc,
+        fecha: resultado.fecha,
+        idempotente,
+        retroactiva: decision.retroactiva,
+      };
+    });
+  },
+};
+
+/** Alias requerido por la convencion de nombres `oc_<export>`. */
+export const oc_crear = crear;
+
+// ---------------------------------------------------------------------------
+// Despachador por nombre (para el ciclo del agente y las pruebas)
+// ---------------------------------------------------------------------------
+
+export const HERRAMIENTAS_OC = {
+  oc_leer_paquete: leer_paquete,
+  oc_validar: validar,
+  oc_construir_payload: construir_payload,
+  oc_generar_evidencia: generar_evidencia,
+  oc_crear: crear,
+} as const;
+
+export type NombreHerramientaOc = keyof typeof HERRAMIENTAS_OC;
+
+export function esHerramientaOc(nombre: string): nombre is NombreHerramientaOc {
+  return Object.prototype.hasOwnProperty.call(HERRAMIENTAS_OC, nombre);
 }
 
 

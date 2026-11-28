@@ -1,36 +1,15 @@
-SERVICIOS GLOBALES ANDINOS S.A.S.
-NIT: 901234567-4
-Av. Calle 26 No. 68-95, Torre B - Bogota D.C., Colombia
-Tel: (+57) 601 390 2277 | cuentas@serviciosglobalesandinos.co
+COTIZACIÓN CA-2026-0310
+Fecha: 2026-08-25
+Proveedor: Cloud Andina S.A.S.
+NIT: 901.222.333-1
+Cliente: Periferia IT Group S.A.S. - NIT 900.123.456-7
 
-==========================================================================
-COTIZACION No. COT-SGA-2026-5580
-==========================================================================
-Fecha de emision : 2026-11-20
-Cliente          : PERIFERIA S.A.S. - NIT 901.400.222-7
-Contacto         : Marcela Uribe (Servicios Generales)
-Referencia       : Solicitud de compra sol-004
-Validez          : 30 dias calendario (vence 2026-12-20)
-Condicion de pago: Credito a 30 dias
-Moneda           : COP (Peso colombiano)
-==========================================================================
-No.  DESCRIPCION                                         CANT   V.UNITARIO        V.TOTAL
---------------------------------------------------------------------------
-10   Mantenimiento preventivo/correctivo AA split      12     480,000.00    5,760,000.00
-20   Kit insumos aseo industrial cierre de ano          1   2,800,000.00    2,800,000.00
-==========================================================================
-                                             SUBTOTAL             8,560,000.00
-                                             IVA 19%              1,626,400.00
-                                             --------------------------------
-                                             TOTAL A PAGAR       10,186,400.00
-==========================================================================
+ÍTEMS
+1. Hora de arquitecto de nube senior | Cantidad: 100 | Precio unitario (IVA incl.): COP 265.000 | Subtotal: COP 26.500.000
 
-Observaciones:
-- El mantenimiento incluye recarga de gas refrigerante R410A y cambio de filtros.
-- Visitas programadas en horario no laboral (sabados) sin costo adicional.
-- Incluye certificado de mantenimiento para el sistema de gestion de calidad.
-- Requiere firma de acta de entrega por parte del lider del centro de costo.
+Base gravable: COP 22.268.908
+IVA 19%: COP 4.231.092
+TOTAL (IVA incluido): COP 26.500.000
 
-Atentamente,
-Rodrigo Espitia
-Director Comercial - Servicios Globales Andinos S.A.S.
+Validez de la oferta: 20 días
+Condiciones de pago: según acuerdo comercial vigente.

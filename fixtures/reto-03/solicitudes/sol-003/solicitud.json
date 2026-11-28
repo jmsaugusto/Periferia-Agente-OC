@@ -1,43 +1,16 @@
 {
-  "solicitud_id": "sol-003",
-  "fecha_solicitud": "2026-11-19",
-  "solicitado_por": {
-    "documento": "1026589331",
-    "nombre": "Sandra Milena Ortiz",
-    "cargo": "Asistente Administrativa",
-    "area": "Tecnologia"
-  },
-  "centro_costo": "CC-1001",
-  "proveedor_nit": "900789123-3",
+  "solicitud_id": "SOL-2026-003",
+  "solicitante": "Pedro Ayala",
+  "proveedor_nombre": "Mobiliario Andino S.A.",
+  "proveedor_nit": "830111222",
+  "descripcion": "Mobiliario para nueva sede: 40 puestos de trabajo con silla ergonómica",
+  "centro_costo": "CC-2020",
+  "subarea": "Servicios Generales",
+  "cantidad": 40,
+  "valor_unitario": 1850000,
+  "valor_total": 74000000,
   "moneda": "COP",
-  "indicador_iva": "IV19",
-  "condicion_pago": "CP00",
-  "items": [
-    {
-      "posicion": 10,
-      "material": "MAT-PAPEL-CARTA",
-      "descripcion": "Resma papel bond carta 75 g, 500 hojas",
-      "cantidad": 60,
-      "unidad": "RES",
-      "valor_unitario_cop": 21500
-    },
-    {
-      "posicion": 20,
-      "material": "MAT-TONER-26A",
-      "descripcion": "Toner compatible HP 26A negro, rendimiento 3100 paginas",
-      "cantidad": 6,
-      "unidad": "UN",
-      "valor_unitario_cop": 285000
-    },
-    {
-      "posicion": 30,
-      "material": "MAT-CARPETA-AZ",
-      "descripcion": "Carpeta legajador azul carta con gancho plastico",
-      "cantidad": 100,
-      "unidad": "UN",
-      "valor_unitario_cop": 4200
-    }
-  ],
-  "justificacion": "Reposicion trimestral de papeleria y consumibles de impresion para el area de Tecnologia (CC-1001).",
-  "requiere_entrega_antes_de": "2026-11-30"
+  "indicador_iva": "C1",
+  "condiciones_pago": "Z030",
+  "fecha_solicitud": "2026-08-24"
 }

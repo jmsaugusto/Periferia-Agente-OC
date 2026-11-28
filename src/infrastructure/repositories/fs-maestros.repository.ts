@@ -1,28 +1,33 @@
 /**
- * Adaptador de lectura de maestros SAP desde los fixtures JSON.
+ * Adaptador de lectura de maestros desde `fixtures/reto-03/maestros/`.
  *
  * Los maestros son de solo lectura y cambian con poca frecuencia: se cachean en
- * memoria tras la primera carga validada (rendimiento) y se revalidan con zod
- * para garantizar que un archivo manipulado no propague datos invalidos.
+ * memoria tras la primera carga validada con zod (rendimiento + defensa en
+ * profundidad contra archivos manipulados).
  */
 
 import { join } from 'node:path';
 import {
-  maestrosCentrosCostoSchema,
-  maestrosCondicionesPagoSchema,
-  maestrosIndicadoresIvaSchema,
-  maestrosProveedoresSchema,
+  indicadorIvaMaestroSchema,
+  condicionPagoMaestroSchema,
+  centroCostoMaestroSchema,
+  proveedorMaestroSchema,
 } from '../../domain/schemas.js';
-import type { MaestrosSap } from '../../domain/types.js';
+import type {
+  CondicionPagoMaestro,
+  CentroCostoMaestro,
+  IndicadorIvaMaestro,
+  Maestros,
+  ProveedorMaestro,
+} from '../../domain/types.js';
 import type { MaestrosRepository } from '../../domain/ports/index.js';
 import { logger } from '../logging/logger.js';
 import { leerJson } from './fs-json.js';
 
 interface CacheMaestros {
-  valor: MaestrosSap;
+  valor: Maestros;
   cargadoEn: number;
 }
-
 export class FsMaestrosRepository implements MaestrosRepository {
   private readonly directorioMaestros: string;
   private cache: CacheMaestros | null = null;
@@ -33,7 +38,7 @@ export class FsMaestrosRepository implements MaestrosRepository {
     this.ttlMs = ttlMs;
   }
 
-  public async obtener(): Promise<MaestrosSap> {
+  public async obtener(): Promise<Maestros> {
     const ahora = Date.now();
     if (this.cache !== null && ahora - this.cache.cargadoEn < this.ttlMs) {
       return this.cache.valor;
@@ -46,41 +51,75 @@ export class FsMaestrosRepository implements MaestrosRepository {
       leerJson<unknown>(join(this.directorioMaestros, 'condiciones-pago.json'), null),
     ]);
 
-    const proveedores = maestrosProveedoresSchema.safeParse(proveedoresCrudo);
-    const centros = maestrosCentrosCostoSchema.safeParse(centrosCrudo);
-    const iva = maestrosIndicadoresIvaSchema.safeParse(ivaCrudo);
-    const pagos = maestrosCondicionesPagoSchema.safeParse(pagosCrudo);
-
     const errores: string[] = [];
-    if (!proveedores.success) errores.push(`proveedores.json -> ${proveedores.error.message}`);
-    if (!centros.success) errores.push(`centros-costo.json -> ${centros.error.message}`);
-    if (!iva.success) errores.push(`indicadores-iva.json -> ${iva.error.message}`);
-    if (!pagos.success) errores.push(`condiciones-pago.json -> ${pagos.error.message}`);
+    const proveedores: ProveedorMaestro[] = [];
+    const centros: CentroCostoMaestro[] = [];
+    const ivas: IndicadorIvaMaestro[] = [];
+    const pagos: CondicionPagoMaestro[] = [];
 
-    if (
-      !proveedores.success ||
-      !centros.success ||
-      !iva.success ||
-      !pagos.success
-    ) {
-      const detalle = errores.join(' | ');
-      logger.error('Maestros SAP invalidos', { detalle });
-      throw new Error(`Maestros SAP invalidos: ${detalle}`);
+    if (Array.isArray(proveedoresCrudo)) {
+      for (const item of proveedoresCrudo) {
+        const analisis = proveedorMaestroSchema.safeParse(item);
+        if (analisis.success) proveedores.push(analisis.data);
+        else errores.push(`proveedores.json: registro invalido (${analisis.error.issues[0]?.message ?? '?'})`);
+      }
+    } else {
+      errores.push('proveedores.json: no es un arreglo JSON valido.');
     }
 
-    const valor: MaestrosSap = {
-      proveedores: proveedores.data.proveedores,
-      centros_costo: centros.data.centros_costo,
-      indicadores_iva: iva.data.indicadores_iva,
-      condiciones_pago: pagos.data.condiciones_pago,
+    if (Array.isArray(centrosCrudo)) {
+      for (const item of centrosCrudo) {
+        const analisis = centroCostoMaestroSchema.safeParse(item);
+        if (analisis.success) centros.push(analisis.data);
+        else errores.push(`centros-costo.json: registro invalido (${analisis.error.issues[0]?.message ?? '?'})`);
+      }
+    } else {
+      errores.push('centros-costo.json: no es un arreglo JSON valido.');
+    }
+
+    if (Array.isArray(ivaCrudo)) {
+      for (const item of ivaCrudo) {
+        const analisis = indicadorIvaMaestroSchema.safeParse(item);
+        if (analisis.success) ivas.push(analisis.data);
+        else errores.push(`indicadores-iva.json: registro invalido (${analisis.error.issues[0]?.message ?? '?'})`);
+      }
+    } else {
+      errores.push('indicadores-iva.json: no es un arreglo JSON valido.');
+    }
+
+    if (Array.isArray(pagosCrudo)) {
+      for (const item of pagosCrudo) {
+        const analisis = condicionPagoMaestroSchema.safeParse(item);
+        if (analisis.success) pagos.push(analisis.data);
+        else errores.push(`condiciones-pago.json: registro invalido (${analisis.error.issues[0]?.message ?? '?'})`);
+      }
+    } else {
+      errores.push('condiciones-pago.json: no es un arreglo JSON valido.');
+    }
+
+    if (proveedores.length === 0 || centros.length === 0) {
+      errores.push('Los maestros de proveedores o centros de costo estan vacios.');
+    }
+
+    if (errores.length > 0) {
+      const detalle = errores.join(' | ');
+      logger.error('Maestros invalidos', { detalle: detalle.slice(0, 500) });
+      throw new Error(`Maestros invalidos: ${detalle}`);
+    }
+
+    const valor: Maestros = {
+      proveedores,
+      centros_costo: centros,
+      indicadores_iva: ivas,
+      condiciones_pago: pagos,
     };
 
     this.cache = { valor, cargadoEn: ahora };
-    logger.debug('Maestros SAP cargados', {
-      proveedores: valor.proveedores.length,
-      centros_costo: valor.centros_costo.length,
-      indicadores_iva: valor.indicadores_iva.length,
-      condiciones_pago: valor.condiciones_pago.length,
+    logger.debug('Maestros cargados', {
+      proveedores: proveedores.length,
+      centros_costo: centros.length,
+      indicadores_iva: ivas.length,
+      condiciones_pago: pagos.length,
     });
     return valor;
   }
@@ -90,3 +129,4 @@ export class FsMaestrosRepository implements MaestrosRepository {
     this.cache = null;
   }
 }
+

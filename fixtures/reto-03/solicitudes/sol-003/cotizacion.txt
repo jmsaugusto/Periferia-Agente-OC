@@ -1,36 +1,15 @@
-PAPELERIA EL PROGRESO S.A.S.
-NIT: 900789123-3
-Cl. 50 No. 45-88, Local 104 - Medellin, Antioquia
-Tel: (+57) 604 512 7744 | pedidos@elprogreso.com.co
+COTIZACIÓN MA-2026-1177
+Fecha: 2026-08-20
+Proveedor: Mobiliario Andino S.A.
+NIT: 830.111.222-8
+Cliente: Periferia IT Group S.A.S. - NIT 900.123.456-7
 
-==========================================================================
-COTIZACION No. COT-EPR-2026-7702
-==========================================================================
-Fecha de emision : 2026-11-19
-Cliente          : PERIFERIA S.A.S. - NIT 901.400.222-7
-Contacto         : Sandra Milena Ortiz (Tecnologia)
-Referencia       : Solicitud de compra sol-003
-Validez          : 15 dias calendario (vence 2026-12-04)
-Condicion de pago: Contado
-Moneda           : COP (Peso colombiano)
-==========================================================================
-No.  DESCRIPCION                                         CANT   V.UNITARIO        V.TOTAL
---------------------------------------------------------------------------
-10   Resma papel bond carta 75 g, 500 hojas              60      21,500.00    1,290,000.00
-20   Toner compatible HP 26A negro, 3100 paginas          6     285,000.00    1,710,000.00
-30   Carpeta legajador azul carta con gancho             100       4,200.00      420,000.00
-==========================================================================
-                                             SUBTOTAL             3,420,000.00
-                                             IVA 19%                649,800.00
-                                             --------------------------------
-                                             TOTAL A PAGAR        4,069,800.00
-==========================================================================
+ÍTEMS
+1. Puesto de trabajo 1.40 m con silla ergonómica | Cantidad: 40 | Precio unitario (IVA incl.): COP 1.850.000 | Subtotal: COP 74.000.000
 
-Observaciones:
-- Entrega en 48 horas en la sede principal de Bogota.
-- Precios sujetos a disponibilidad de inventario.
-- No se aceptan devoluciones de consumibles abiertos.
+Base gravable: COP 62.184.874
+IVA 19%: COP 11.815.126
+TOTAL (IVA incluido): COP 74.000.000
 
-Atentamente,
-Hernan Dario Munoz
-Jefe de Pedidos - Papeleria El Progreso S.A.S.
+Validez de la oferta: 45 días
+Condiciones de pago: según acuerdo comercial vigente.

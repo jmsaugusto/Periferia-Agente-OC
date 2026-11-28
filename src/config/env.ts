@@ -18,12 +18,14 @@ const entornoSchema = z
     LLM_API_KEY: z.string().min(1).optional(),
     LLM_MODEL: z.string().min(1).default('gpt-4o-mini'),
     FIXTURES_DIR: z.string().min(1).default('fixtures/reto-03'),
-    DATA_DIR: z.string().min(1).default('data'),
+    DATA_DIR: z.string().min(1).default('out'),
+    OUT_DIR: z.string().min(1).default('out'),
     PROMPT_PATH: z.string().min(1).default('agent/prompt.md'),
+    KNOWLEDGE_PATH: z.string().min(1).default('src/knowledge/ordenes-compra.md'),
     PUBLIC_DIR: z.string().min(1).default('public'),
     MAX_BODY_BYTES: z.coerce.number().int().min(1024).max(10_485_760).default(1_048_576),
     LLM_TIMEOUT_MS: z.coerce.number().int().min(1000).max(180_000).default(45_000),
-    MAX_TOOL_ITERATIONS: z.coerce.number().int().min(1).max(12).default(6),
+    MAX_TOOL_ITERATIONS: z.coerce.number().int().min(1).max(25).default(25),
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   })
   .passthrough();
@@ -35,7 +37,9 @@ export interface Config {
   readonly llmModelo: string;
   readonly fixturesDir: string;
   readonly dataDir: string;
+  readonly outDir: string;
   readonly promptPath: string;
+  readonly knowledgePath: string;
   readonly publicDir: string;
   readonly maxBodyBytes: number;
   readonly llmTimeoutMs: number;
@@ -65,7 +69,9 @@ export function obtenerConfig(): Config {
     llmModelo: env.LLM_MODEL,
     fixturesDir: env.FIXTURES_DIR,
     dataDir: env.DATA_DIR,
+    outDir: env.OUT_DIR,
     promptPath: env.PROMPT_PATH,
+    knowledgePath: env.KNOWLEDGE_PATH,
     publicDir: env.PUBLIC_DIR,
     maxBodyBytes: env.MAX_BODY_BYTES,
     llmTimeoutMs: env.LLM_TIMEOUT_MS,

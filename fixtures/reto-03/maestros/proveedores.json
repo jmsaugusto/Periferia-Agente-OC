@@ -1,61 +1,42 @@
-{
-  "version_maestro": "2026-11-01",
-  "fuente": "SAP S/4HANA - Tabla LFA1 / LFM1 (extracto simulado)",
-  "proveedores": [
-    {
-      "nit": "900123456-1",
-      "razon_social": "Suministros Andinos S.A.S.",
-      "estado": "ACTIVO",
-      "motivo_bloqueo": null,
-      "pais": "CO",
-      "ciudad": "Bogota D.C.",
-      "contacto_comercial": "comercial@suministrosandinos.com.co",
-      "condiciones_pago_permitidas": ["CP00", "CP30"],
-      "evaluacion_desempeno": 92
-    },
-    {
-      "nit": "900456789-2",
-      "razon_social": "TecnoInsumos del Norte Ltda.",
-      "estado": "ACTIVO",
-      "motivo_bloqueo": null,
-      "pais": "CO",
-      "ciudad": "Barranquilla",
-      "contacto_comercial": "ventas@tecnoinsumosnorte.com",
-      "condiciones_pago_permitidas": ["CP15", "CP30"],
-      "evaluacion_desempeno": 88
-    },
-    {
-      "nit": "900789123-3",
-      "razon_social": "Papeleria El Progreso S.A.S.",
-      "estado": "BLOQUEADO",
-      "motivo_bloqueo": "Incumplimiento reiterado de plazos de entrega (2 entregas vencidas en 2026-Q3) y evaluacion de desempeno inferior al minimo corporativo (58/100). Bloqueo vigente segun acta COM-2026-041.",
-      "pais": "CO",
-      "ciudad": "Medellin",
-      "contacto_comercial": "pedidos@elprogreso.com.co",
-      "condiciones_pago_permitidas": ["CP00"],
-      "evaluacion_desempeno": 58
-    },
-    {
-      "nit": "901234567-4",
-      "razon_social": "Servicios Globales Andinos S.A.S.",
-      "estado": "ACTIVO",
-      "motivo_bloqueo": null,
-      "pais": "CO",
-      "ciudad": "Bogota D.C.",
-      "contacto_comercial": "cuentas@serviciosglobalesandinos.co",
-      "condiciones_pago_permitidas": ["CP30"],
-      "evaluacion_desempeno": 85
-    },
-    {
-      "nit": "901555666-5",
-      "razon_social": "Ferreteria Central Occidente Ltda.",
-      "estado": "ACTIVO",
-      "motivo_bloqueo": null,
-      "pais": "CO",
-      "ciudad": "Cali",
-      "contacto_comercial": "compras@ferreteriacentraloccidente.co",
-      "condiciones_pago_permitidas": ["CP00", "CP15"],
-      "evaluacion_desempeno": 79
-    }
-  ]
-}
+[
+  {
+    "codigo_sap": "100234",
+    "nit": "900555111",
+    "nombre": "TecnoSuministros S.A.S.",
+    "condiciones_pago_default": "Z030",
+    "indicador_iva_default": "C1",
+    "activo": true
+  },
+  {
+    "codigo_sap": "100310",
+    "nit": "901222333",
+    "nombre": "Cloud Andina S.A.S.",
+    "condiciones_pago_default": "Z000",
+    "indicador_iva_default": "C1",
+    "activo": true
+  },
+  {
+    "codigo_sap": "100118",
+    "nit": "800444555",
+    "nombre": "Papelería Central Ltda.",
+    "condiciones_pago_default": "Z015",
+    "indicador_iva_default": "C1",
+    "activo": true
+  },
+  {
+    "codigo_sap": "100150",
+    "nit": "830111222",
+    "nombre": "Mobiliario Andino S.A.",
+    "condiciones_pago_default": "Z030",
+    "indicador_iva_default": "C1",
+    "activo": true
+  },
+  {
+    "codigo_sap": "100402",
+    "nit": "901777888",
+    "nombre": "Consultores Ágiles S.A.S.",
+    "condiciones_pago_default": "Z030",
+    "indicador_iva_default": "C1",
+    "activo": false
+  }
+]

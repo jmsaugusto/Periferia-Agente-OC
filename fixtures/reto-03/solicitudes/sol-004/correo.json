@@ -1,10 +1,14 @@
 {
-  "id_correo": "MSG-2026-1121-0912",
-  "de": "marcela.uribe@periferia.com.co",
-  "para": ["compras@periferia.com.co"],
-  "cc": ["diana.perez@periferia.com.co"],
-  "asunto": "SOLICITUD DE COMPRA - Mantenimiento de aires acondicionados sede principal",
-  "fecha_envio": "2026-11-21T09:27:00-05:00",
-  "cuerpo": "Buenos dias.\n\nRequiero autorizar el mantenimiento preventivo y correctivo de los aires acondicionados de la sede principal, junto con el suministro de insumos de aseo industrial para el cierre de ano. El centro de costo es CC-3001 (Servicios Generales).\n\nAdjunto solicitud, cotizacion de Servicios Globales Andinos S.A.S. y la aprobacion de la coordinadora del centro de costo.\n\nAgradezco tramitar la orden de compra esta semana.\n\nMarcela Uribe\nAnalista de Servicios Generales",
-  "adjuntos": ["solicitud.json", "cotizacion.txt", "aprobacion.json"]
+  "id": "sol-004-correo",
+  "de": "natalia.ríos@periferia-ficticia.com",
+  "para": "compras@periferia-ficticia.com",
+  "asunto": "Solicitud de orden de compra SOL-004 - Bolsa de 100 horas de arquitectura de nu",
+  "fecha": "2026-08-26T09:00:00-05:00",
+  "cuerpo": "Hola Camila,\n\nAdjunto la solicitud de compra, la cotización del proveedor y el correo de aprobación de mi líder. Quedo atento a la orden de compra.\n\nGracias,\nNatalia Ríos",
+  "adjuntos": [
+    "solicitud.xlsx",
+    "cotizacion.pdf",
+    "aprobacion.eml"
+  ],
+  "nota_fixture": "Los adjuntos binarios se entregan normalizados: solicitud.xlsx → solicitud.json, cotizacion.pdf → cotizacion.txt, aprobacion.eml → aprobacion.json, factura.pdf → factura.txt"
 }

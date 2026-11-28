@@ -1,59 +1,53 @@
-{
-  "version_maestro": "2026-11-01",
-  "fuente": "SAP S/4HANA - Tabla CSKS (extracto simulado)",
-  "moneda": "COP",
-  "centros_costo": [
-    {
-      "codigo": "CC-1001",
-      "nombre": "Tecnologia y Operaciones",
-      "centro_beneficio": "CB-1000",
-      "sociedad": "PE01",
-      "lider": {
-        "documento": "1020456789",
-        "nombre": "Laura Marcela Restrepo",
-        "cargo": "Jefe de Tecnologia",
-        "email": "laura.restrepo@periferia.com.co"
+[
+  {
+    "centro_costo": "CC-1010",
+    "nombre": "Tecnología",
+    "subareas": [
+      "Infraestructura",
+      "Soporte",
+      "Desarrollo"
+    ],
+    "aprobadores": [
+      {
+        "email": "mlopez@periferia-ficticia.com",
+        "nombre": "Mariana López Cárdenas",
+        "tope": 50000000
       },
-      "tope_aprobacion_cop": 20000000
-    },
-    {
-      "codigo": "CC-2001",
-      "nombre": "Comercial y Mercadeo",
-      "centro_beneficio": "CB-2000",
-      "sociedad": "PE01",
-      "lider": {
-        "documento": "79456123",
-        "nombre": "Carlos Andres Vega",
-        "cargo": "Gerente Comercial",
-        "email": "carlos.vega@periferia.com.co"
-      },
-      "tope_aprobacion_cop": 50000000
-    },
-    {
-      "codigo": "CC-3001",
-      "nombre": "Servicios Generales",
-      "centro_beneficio": "CB-3000",
-      "sociedad": "PE01",
-      "lider": {
-        "documento": "52988741",
-        "nombre": "Diana Carolina Perez",
-        "cargo": "Coordinadora de Servicios Generales",
-        "email": "diana.perez@periferia.com.co"
-      },
-      "tope_aprobacion_cop": 8000000
-    },
-    {
-      "codigo": "CC-4001",
-      "nombre": "Gestión Humana",
-      "centro_beneficio": "CB-4000",
-      "sociedad": "PE01",
-      "lider": {
-        "documento": "43112765",
-        "nombre": "Jorge Ivan Salazar",
-        "cargo": "Gerente de Gestion Humana",
-        "email": "jorge.salazar@periferia.com.co"
-      },
-      "tope_aprobacion_cop": 12000000
-    }
-  ]
-}
+      {
+        "email": "dgarcia@periferia-ficticia.com",
+        "nombre": "Diego García Rincón",
+        "tope": 200000000
+      }
+    ]
+  },
+  {
+    "centro_costo": "CC-2020",
+    "nombre": "Administración",
+    "subareas": [
+      "Compras",
+      "Servicios Generales"
+    ],
+    "aprobadores": [
+      {
+        "email": "rtorres@periferia-ficticia.com",
+        "nombre": "Rocío Torres Ibáñez",
+        "tope": 30000000
+      }
+    ]
+  },
+  {
+    "centro_costo": "CC-3030",
+    "nombre": "Comercial",
+    "subareas": [
+      "Preventa",
+      "Marketing"
+    ],
+    "aprobadores": [
+      {
+        "email": "fvargas@periferia-ficticia.com",
+        "nombre": "Felipe Vargas Ocampo",
+        "tope": 80000000
+      }
+    ]
+  }
+]

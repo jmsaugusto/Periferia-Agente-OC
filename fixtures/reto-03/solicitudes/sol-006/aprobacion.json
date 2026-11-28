@@ -1,13 +1,10 @@
 {
-  "aprobada_por": {
-    "documento": "1020456789",
-    "nombre": "Laura Marcela Restrepo",
-    "cargo": "Jefe de Tecnologia"
-  },
-  "fecha_aprobacion": "2026-11-06",
-  "monto_aprobado_cop": 4830000,
-  "medio": "CORREO",
-  "referencia": "APR-CORREO-2026-11-06-TEC-02",
-  "centro_costo": "CC-1001",
-  "observaciones": "Aprobacion emitida despues de ejecutados los trabajos; se deja constancia de la urgencia operativa reportada."
+  "de": "mlopez@periferia-ficticia.com",
+  "para": "andrés.beltrán@periferia-ficticia.com",
+  "cc": [
+    "compras@periferia-ficticia.com"
+  ],
+  "fecha": "2026-08-29T12:00:00-05:00",
+  "asunto": "RE: Solicitud de orden de compra SOL-006",
+  "cuerpo": "Aprobado.\n\nMariana López"
 }

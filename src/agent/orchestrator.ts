@@ -1,22 +1,33 @@
-﻿/**
- * Orquestador del agente de compras (ciclo de Tool Calling con fallback multi-modelo y observabilidad enriquecida).
+/**
+ * Orquestador del agente (ciclo prompt -> modelo -> herramientas -> respuesta).
+ *
+ * Reglas del ciclo (PRD 6.3):
+ *  - CA1: tope de iteraciones herramienta -> modelo por turno (MAX_TOOL_ITERATIONS, 25).
+ *  - CA2: el modelo no puede afirmar valores que no hayan salido de una herramienta.
+ *  - CA3: cuando hay confirmaciones pendientes, termina el turno con pregunta explicita.
+ *  - CA4: toda llamada a herramienta queda en el historial visible y en `out/log.jsonl`.
+ *  - CA5: errores legibles; la sesion no muere.
+ *
+ * Adaptador LLM: cualquier endpoint compatible con la API de OpenAI
+ * (LLM_BASE_URL/LLM_MODEL/LLM_API_KEY). Sin clave, responde con el flujo
+ * determinista de las mismas herramientas.
  */
 
 import { readFile } from 'node:fs/promises';
+import { z } from 'zod';
 import OpenAI from 'openai';
 import type {
   ChatCompletionMessageParam,
   ChatCompletionTool,
 } from 'openai/resources/chat/completions';
 import type { Contenedor } from '../composition/container.js';
-import type { DecisionValidacion } from '../domain/types.js';
 import { logger } from '../infrastructure/logging/logger.js';
+import { agregarEntradaLog } from '../out/escritor.js';
 import {
-  TOOLS_OPENAI,
-  ejecutarHerramienta,
-  type FalloHerramienta,
-  type ResultadoValidar,
-  type TrazaHerramienta,
+  HERRAMIENTAS_OC,
+  esHerramientaOc,
+  type CtxHerramienta,
+  type NombreHerramientaOc,
 } from '../tools/oc.js';
 
 export interface MensajeHistorial {
@@ -26,16 +37,22 @@ export interface MensajeHistorial {
 
 export interface EntradaChat {
   readonly mensaje: string;
-  readonly solicitudId?: string | undefined;
+  readonly sessionId: string;
   readonly historial?: readonly MensajeHistorial[] | undefined;
-  readonly confirmacionHumana?: { readonly confirmadoPor: string } | undefined;
+  readonly confirmado?: boolean | undefined;
+}
+
+export interface TrazaHerramienta {
+  readonly herramienta: string;
+  readonly argumentos: unknown;
+  readonly resultado_resumen: string;
+  readonly ok: boolean;
+  readonly duracion_ms: number;
 }
 
 export interface RespuestaAgente {
   readonly respuesta: string;
   readonly trazas: readonly TrazaHerramienta[];
-  readonly decision: DecisionValidacion | null;
-  readonly propuesta_oc: DecisionValidacion['propuesta_oc'];
   readonly requiere_confirmacion: boolean;
   readonly motor: 'llm' | 'determinista';
   readonly modelo_usado?: string | undefined;
@@ -44,11 +61,50 @@ export interface RespuestaAgente {
 
 const MAX_HISTORIAL = 20;
 
+/** Convierte un esquema zod elemental a JSON Schema (para el descriptor). */
+function esquemaToJsonSchema(esquema: z.ZodTypeAny): Record<string, unknown> {
+  const descripcion = esquema.description;
+  let base: Record<string, unknown> = {};
+  if (esquema instanceof z.ZodString) base = { type: 'string' };
+  else if (esquema instanceof z.ZodBoolean) base = { type: 'boolean' };
+  else if (esquema instanceof z.ZodNumber) base = { type: 'number' };
+  return descripcion !== undefined ? { ...base, description: descripcion } : base;
+}
+
+/** Descriptor de herramientas en formato OpenAI (derivado de la definicion 6.2). */
+export function descripcionHerramientasOpenAI(): ChatCompletionTool[] {
+  return Object.entries(HERRAMIENTAS_OC).map(([nombre, herramienta]) => ({
+    type: 'function' as const,
+    function: {
+      name: nombre,
+      description: herramienta.description,
+      parameters: {
+        type: 'object',
+        properties: Object.fromEntries(
+          Object.entries(herramienta.args).map(([campo, esquema]) => [
+            campo,
+            esquemaToJsonSchema(esquema as z.ZodTypeAny),
+          ]),
+        ),
+        required: Object.keys(herramienta.args),
+        additionalProperties: false,
+      },
+    },
+  }));
+}
+
+/** Extrae "sol-XXX" del texto del usuario (insensible a mayusculas). */
+export function extraerCaso(texto: string): string | null {
+  const coincidencia = /\bsol-\d{3}\b/i.exec(texto);
+  return coincidencia === null ? null : coincidencia[0].toLowerCase();
+}
+
 export class OrquestadorAgente {
   private readonly contenedor: Contenedor;
   private readonly cliente: OpenAI | null;
   private readonly modelosCandidatos: readonly string[];
   private promptCache: string | null = null;
+  private conocimientoCache: string | null = null;
 
   public constructor(contenedor: Contenedor) {
     this.contenedor = contenedor;
@@ -76,23 +132,31 @@ export class OrquestadorAgente {
       this.promptCache = texto.trim();
       return this.promptCache;
     } catch {
-      logger.error('No se pudo leer el system prompt', {
-        ruta: this.contenedor.config.promptPath,
-      });
+      logger.error('No se pudo leer el system prompt', { ruta: this.contenedor.config.promptPath });
       this.promptCache =
-        'Eres AgenteCompras. Nunca emitas una OC sin ejecutar validar_maestros_y_controles y sin confirmacion humana explicita. Responde en espanol.';
+        'Eres AgenteCompras. Usa las herramientas oc_* para leer, validar, construir, evidenciar y crear ordenes de compra. Nunca inventes datos. Responde en espanol.';
       return this.promptCache;
     }
+  }
+
+  private async cargarConocimiento(): Promise<string> {
+    if (this.conocimientoCache !== null) return this.conocimientoCache;
+    try {
+      const texto = await readFile(this.contenedor.config.knowledgePath, 'utf8');
+      this.conocimientoCache = texto.trim();
+    } catch {
+      this.conocimientoCache = '';
+    }
+    return this.conocimientoCache;
   }
 
   public async chatear(entrada: EntradaChat): Promise<RespuestaAgente> {
     if (this.cliente === null || this.modelosCandidatos.length === 0) {
       logger.warn('LLM_API_KEY no configurada: se usa la ruta determinista');
-      return this.rutaDeterminista(entrada, 'No hay credenciales del LLM configuradas.');
+      return this.flujoDeterminista(entrada);
     }
 
     const errores: string[] = [];
-
     for (const modelo of this.modelosCandidatos) {
       const inicioModelo = Date.now();
       try {
@@ -112,30 +176,39 @@ export class OrquestadorAgente {
       }
     }
 
-    logger.error('Todos los modelos LLM fallaron; se degrada a ruta determinista', {
+    logger.error('Todos los modelos LLM fallaron; se degrada a flujo determinista', {
       componente: 'OrquestadorAgente',
       operacion: 'chatear',
-      intentos: errores,
+      intentos: errores.join(' | ').slice(0, 400),
     });
-    return this.rutaDeterminista(entrada, 'El modelo no respondio correctamente.');
+    return this.flujoDeterminista(entrada);
   }
 
   private async cicloToolCalling(entrada: EntradaChat, modelo: string): Promise<RespuestaAgente> {
-    if (this.cliente === null) {
-      throw new Error('Cliente LLM no inicializado.');
-    }
+    if (this.cliente === null) throw new Error('Cliente LLM no inicializado.');
     const cliente = this.cliente;
+    const ctx: CtxHerramienta = {
+      directory: this.contenedor.directory,
+      sessionId: entrada.sessionId,
+    };
 
     const systemPrompt = await this.cargarPrompt();
+    const conocimiento = await this.cargarConocimiento();
     const mensajes: ChatCompletionMessageParam[] = [
-      { role: 'system', content: systemPrompt },
+      {
+        role: 'system',
+        content:
+          conocimiento.length > 0
+            ? `${systemPrompt}\n\n# Conocimiento del proceso\n${conocimiento}`
+            : systemPrompt,
+      },
       ...this.construirHistorial(entrada),
       { role: 'user', content: this.componerMensajeUsuario(entrada) },
     ];
 
     const trazas: TrazaHerramienta[] = [];
-    let decision: DecisionValidacion | null = null;
     let ocEmitida: RespuestaAgente['oc_emitida'] = null;
+    let requiereConfirmacion = false;
 
     for (let iteracion = 0; iteracion < this.contenedor.config.maxToolIterations; iteracion += 1) {
       const inicioLlamada = Date.now();
@@ -145,7 +218,7 @@ export class OrquestadorAgente {
           {
             model: modelo,
             messages: mensajes,
-            tools: TOOLS_OPENAI as unknown as ChatCompletionTool[],
+            tools: descripcionHerramientasOpenAI(),
             temperature: 0.1,
             max_tokens: 4096,
           },
@@ -165,9 +238,7 @@ export class OrquestadorAgente {
       }
 
       const eleccion = respuesta.choices[0];
-      if (eleccion === undefined) {
-        throw new Error('Respuesta vacia sin choices del proveedor LLM');
-      }
+      if (eleccion === undefined) throw new Error('Respuesta vacia sin choices del proveedor LLM');
 
       const mensaje = eleccion.message;
       const llamadas = mensaje.tool_calls ?? [];
@@ -178,9 +249,7 @@ export class OrquestadorAgente {
           return {
             respuesta: texto,
             trazas,
-            decision,
-            propuesta_oc: decision?.propuesta_oc ?? null,
-            requiere_confirmacion: decision?.elegible_para_oc === true && ocEmitida === null,
+            requiere_confirmacion: requiereConfirmacion,
             motor: 'llm',
             modelo_usado: modelo,
             oc_emitida: ocEmitida,
@@ -189,69 +258,67 @@ export class OrquestadorAgente {
         throw new Error(`El modelo devolvio contenido vacio sin tool_calls (iteracion ${iteracion + 1})`);
       }
 
-      const razonamiento = (mensaje as unknown as { reasoning_content?: string }).reasoning_content;
       const contenidoAsistente =
         typeof mensaje.content === 'string' && mensaje.content.trim().length > 0
           ? mensaje.content
           : null;
-
       mensajes.push({
         role: 'assistant',
         content: contenidoAsistente,
         tool_calls: llamadas,
-        ...(razonamiento ? { reasoning_content: razonamiento } : {}),
       } as unknown as ChatCompletionMessageParam);
 
       for (const llamada of llamadas) {
         if (llamada.type !== 'function') continue;
-
         const nombre = llamada.function.name;
+        if (!esHerramientaOc(nombre)) {
+          const errorJson = JSON.stringify({
+            ok: false,
+            error: `La herramienta "${nombre}" no existe. Disponibles: ${Object.keys(HERRAMIENTAS_OC).join(', ')}.`,
+          });
+          mensajes.push({ role: 'tool', tool_call_id: llamada.id, content: errorJson });
+          continue;
+        }
+
         const argumentos = this.parsearArgumentos(llamada.function.arguments);
+        const argumentosEfectivos = this.forzarConfirmacion(nombre, argumentos, entrada.confirmado);
+        const crudo = await this.ejecutarYTraza(nombre, argumentosEfectivos, ctx, trazas, entrada.sessionId);
 
-        const argumentosEfectivos = this.forzarConfirmacionHumana(
-          nombre,
-          argumentos,
-          entrada.confirmacionHumana,
-        );
-
-        const inicio = Date.now();
-        const resultado = await ejecutarHerramienta(this.contenedor, nombre, argumentosEfectivos);
-        const duracion = Date.now() - inicio;
-
-        trazas.push({
-          herramienta: nombre,
-          entrada: this.sanearEntrada(nombre, argumentosEfectivos),
-          resultado,
-          duracion_ms: duracion,
-        });
-
-        if (nombre === 'validar_maestros_y_controles' && esExitoValidar(resultado)) {
-          if (resultado.ok) {
-            decision = await this.obtenerDecision(resultado.solicitud_id);
-          }
-        }
-        if (nombre === 'crear_orden_compra_sap' && esExitoCrearOrden(resultado)) {
-          ocEmitida = { numero: resultado.numero_oc, idempotente: resultado.idempotente };
+        let parsed: { ok?: boolean; data?: unknown; error?: string } = {};
+        try {
+          parsed = JSON.parse(crudo) as { ok?: boolean; data?: unknown; error?: string };
+        } catch {
+          parsed = { ok: false, error: 'Respuesta no parseable de la herramienta' };
         }
 
-        mensajes.push({
-          role: 'tool',
-          tool_call_id: llamada.id,
-          content: JSON.stringify(resultado),
-        });
+        if (nombre === 'oc_crear' && parsed.ok === true) {
+          const data = parsed.data as { numero_oc?: string; idempotente?: boolean } | undefined;
+          ocEmitida = {
+            numero: data?.numero_oc ?? '?',
+            idempotente: data?.idempotente === true,
+          };
+        }
+        if (nombre === 'oc_validar' && parsed.ok === true) {
+          const data = parsed.data as { confirmaciones?: unknown[] } | undefined;
+          requiereConfirmacion = (data?.confirmaciones?.length ?? 0) > 0;
+        }
+
+        mensajes.push({ role: 'tool', tool_call_id: llamada.id, content: crudo });
       }
     }
 
-    if (trazas.length === 0) {
-      throw new Error('Se agotaron las iteraciones sin ejecutar herramientas');
-    }
-
+    // CA1: tope alcanzado -> responde con lo que tiene y lo que falta.
     return {
-      respuesta: this.sintetizarRespuesta(trazas, decision, ocEmitida),
+      respuesta: [
+        'Alcance el tope de iteraciones de este turno. Estado parcial:',
+        trazas.length > 0
+          ? trazas
+              .map((t) => `- ${t.herramienta}: ${t.ok ? 'ok' : 'fallo'} - ${t.resultado_resumen}`)
+              .join('\n')
+          : '(sin llamadas a herramientas)',
+      ].join('\n'),
       trazas,
-      decision,
-      propuesta_oc: decision?.propuesta_oc ?? null,
-      requiere_confirmacion: decision?.elegible_para_oc === true && ocEmitida === null,
+      requiere_confirmacion: requiereConfirmacion,
       motor: 'llm',
       modelo_usado: modelo,
       oc_emitida: ocEmitida,
@@ -268,22 +335,25 @@ export class OrquestadorAgente {
 
   private componerMensajeUsuario(entrada: EntradaChat): string {
     const partes: string[] = [];
-    if (entrada.solicitudId !== undefined) {
+    if (entrada.confirmado === true) {
       partes.push(
-        `[Contexto de interfaz] El usuario esta trabajando sobre la solicitud ${entrada.solicitudId}.`,
-      );
-    }
-    if (entrada.confirmacionHumana !== undefined) {
-      partes.push(
-        `[Contexto de interfaz] El humano ${entrada.confirmacionHumana.confirmadoPor} ya confirmo la aprobacion de la OC en la interfaz. Puedes invocar crear_orden_compra_sap con confirmado_por_humano=true y confirmado_por="${entrada.confirmacionHumana.confirmadoPor}" si el veredicto es LISTO_PARA_OC.`,
+        '[Interfaz] El humano ya confirmo explicitamente las pendencias de este turno (confirmado=true).',
       );
     } else {
-      partes.push(
-        '[Contexto de interfaz] No hay confirmacion humana registrada en esta peticion. NO puedes invocar crear_orden_compra_sap.',
-      );
+      partes.push('[Interfaz] No hay confirmacion humana registrada en esta peticion.');
     }
     partes.push(`Mensaje del usuario: ${entrada.mensaje}`);
     return partes.join('\n');
+  }
+
+  /** Candado: el modelo no puede auto-otorgarse confirmado=true. */
+  private forzarConfirmacion(
+    nombre: NombreHerramientaOc,
+    argumentos: Record<string, unknown>,
+    confirmado: boolean | undefined,
+  ): Record<string, unknown> {
+    if (nombre !== 'oc_crear') return argumentos;
+    return { ...argumentos, confirmado: confirmado === true };
   }
 
   private parsearArgumentos(crudo: string): Record<string, unknown> {
@@ -300,154 +370,241 @@ export class OrquestadorAgente {
     }
   }
 
-  private forzarConfirmacionHumana(
+  private resumirResultado(
     nombre: string,
-    argumentos: Record<string, unknown>,
-    confirmacion: EntradaChat['confirmacionHumana'],
-  ): Record<string, unknown> {
-    if (nombre !== 'crear_orden_compra_sap') return argumentos;
-    if (confirmacion === undefined) {
-      return { ...argumentos, confirmado_por_humano: false };
+    parsed: { ok?: boolean; data?: unknown; error?: string },
+  ): string {
+    if (parsed.ok !== true) return (parsed.error ?? 'fallo').slice(0, 220);
+    const data = parsed.data as Record<string, unknown> | undefined;
+    switch (nombre) {
+      case 'oc_leer_paquete':
+        return `paquete de ${String(data?.['solicitud_id'] ?? '?')}: cotizacion=${
+          data?.['cotizacion'] !== null && data?.['cotizacion'] !== undefined ? 'si' : 'no'
+        }, aprobacion=${data?.['aprobacion'] !== null && data?.['aprobacion'] !== undefined ? 'si' : 'no'}, factura=${
+          data?.['factura'] !== null && data?.['factura'] !== undefined ? 'si' : 'no'
+        }`;
+      case 'oc_validar': {
+        const bloqueos = (data?.['bloqueos'] as unknown[] | undefined)?.length ?? 0;
+        const confirmaciones = (data?.['confirmaciones'] as unknown[] | undefined)?.length ?? 0;
+        return `apta=${String(data?.['apta'])}, bloqueos=${bloqueos}, confirmaciones=${confirmaciones}, retroactiva=${String(
+          data?.['retroactiva'],
+        )}`;
+      }
+      case 'oc_construir_payload':
+        return `payload listo (trazabilidad: ${String(data?.['trazabilidad'] ?? '?')})`;
+      case 'oc_generar_evidencia':
+        return `evidencia ${String(data?.['ruta'] ?? '?')} sha256=${String(data?.['sha256'] ?? '?').slice(0, 12)}...`;
+      case 'oc_crear':
+        return `OC ${String(data?.['numero_oc'] ?? '?')} (idempotente=${String(
+          data?.['idempotente'],
+        )}, retroactiva=${String(data?.['retroactiva'])})`;
+      default:
+        return 'ok';
     }
-    return {
-      ...argumentos,
-      confirmado_por_humano: true,
-      confirmado_por: confirmacion.confirmadoPor,
-    };
   }
 
-  private sanearEntrada(
-    nombre: string,
+  private async ejecutarYTraza(
+    nombre: NombreHerramientaOc,
     argumentos: Record<string, unknown>,
-  ): Record<string, unknown> {
-    if (nombre !== 'crear_orden_compra_sap') return argumentos;
-    return { ...argumentos, idempotency_key: '[omitida]' };
+    ctx: CtxHerramienta,
+    trazas: TrazaHerramienta[],
+    sessionId: string,
+  ): Promise<string> {
+    const inicio = Date.now();
+    const herramienta = HERRAMIENTAS_OC[nombre];
+    const crudo = (await herramienta.execute(
+      argumentos as never,
+      ctx,
+    )) as string;
+    const duracion = Date.now() - inicio;
+    let parsed: { ok?: boolean; data?: unknown; error?: string } = {};
+    try {
+      parsed = JSON.parse(crudo) as { ok?: boolean; data?: unknown; error?: string };
+    } catch {
+      parsed = { ok: false, error: 'Respuesta no parseable' };
+    }
+    const resumen = this.resumirResultado(nombre, parsed);
+    trazas.push({
+      herramienta: nombre,
+      argumentos,
+      resultado_resumen: resumen,
+      ok: parsed.ok === true,
+      duracion_ms: duracion,
+    });
+    void agregarEntradaLog(this.contenedor.config.outDir, {
+      ts: new Date().toISOString(),
+      sessionId,
+      tipo: 'tool_call',
+      herramienta: nombre,
+      argumentos,
+      resultado_resumen: resumen.slice(0, 300),
+      duracion_ms: duracion,
+    }).catch(() => undefined);
+    return crudo;
   }
 
-  private async rutaDeterminista(
-    entrada: EntradaChat,
-    motivo: string,
-  ): Promise<RespuestaAgente> {
-    const solicitudId = entrada.solicitudId ?? extraerSolicitudId(entrada.mensaje);
-    if (solicitudId === null) {
-      const pagina = await this.contenedor.listarSolicitudes.ejecutar({ limit: 10 });
-      const lineas = pagina.items.map(
-        (item) =>
-          `- ${item.solicitud_id} | ${item.solicitante} | ${item.centro_costo} | total ${item.total_estimado_cop} COP | ${item.estado_proceso}`,
-      );
+  /**
+   * Flujo determinista (sin LLM): ejecuta el ciclo completo de las 5
+   * herramientas sobre el caso detectado en el mensaje. Tambien degrada cuando
+   * el proveedor LLM no responde.
+   */
+  private async flujoDeterminista(entrada: EntradaChat): Promise<RespuestaAgente> {
+    const ctx: CtxHerramienta = {
+      directory: this.contenedor.directory,
+      sessionId: entrada.sessionId,
+    };
+    const trazas: TrazaHerramienta[] = [];
+
+    const caso = extraerCaso(entrada.mensaje);
+    if (caso === null) {
+      const casos = await this.contenedor.paquetes.listarCasos();
       return {
         respuesta: [
-          `Modo determinista (${motivo}). No indicaste una solicitud, asi que muestro la bandeja:`,
+          'No indique un caso valido. Casos disponibles en la bandeja:',
+          casos.map((c) => `- ${c}`).join('\n'),
           '',
-          ...(lineas.length > 0 ? lineas : ['- La bandeja esta vacia.']),
-          '',
-          'Indica el identificador (por ejemplo sol-001) para ejecutar los controles.',
+          'Escribe por ejemplo: "procesa la solicitud sol-001".',
         ].join('\n'),
-        trazas: [],
-        decision: null,
-        propuesta_oc: null,
+        trazas,
         requiere_confirmacion: false,
         motor: 'determinista',
         oc_emitida: null,
       };
     }
 
-    const trazas: TrazaHerramienta[] = [];
-    const inicio = Date.now();
-    const resultado = await ejecutarHerramienta(this.contenedor, 'validar_maestros_y_controles', {
-      solicitud_id: solicitudId,
-    });
-    trazas.push({
-      herramienta: 'validar_maestros_y_controles',
-      entrada: { solicitud_id: solicitudId },
-      resultado,
-      duracion_ms: Date.now() - inicio,
-    });
+    // 1) leer paquete
+    const crudoLeer = await this.ejecutarYTraza('oc_leer_paquete', { caso }, ctx, trazas, entrada.sessionId);
+    const leer = JSON.parse(crudoLeer) as { ok: boolean; data?: Record<string, unknown>; error?: string };
+    if (!leer.ok) {
+      return {
+        respuesta: `No fue posible leer el paquete de ${caso}: ${leer.error ?? '?'}`,
+        trazas,
+        requiere_confirmacion: false,
+        motor: 'determinista',
+        oc_emitida: null,
+      };
+    }
+    const paquete = leer.data;
 
-    const decision = await this.obtenerDecision(solicitudId);
-    return {
-      respuesta: this.sintetizarRespuesta(trazas, decision, null, motivo),
+    // 2) validar
+    const crudoValidar = await this.ejecutarYTraza(
+      'oc_validar',
+      { caso, paquete },
+      ctx,
       trazas,
-      decision,
-      propuesta_oc: decision?.propuesta_oc ?? null,
-      requiere_confirmacion: decision?.elegible_para_oc === true,
-      motor: 'determinista',
-      oc_emitida: null,
+      entrada.sessionId,
+    );
+    const v = JSON.parse(crudoValidar) as { ok: boolean; data?: Record<string, unknown>; error?: string };
+    if (!v.ok) {
+      return {
+        respuesta: `No fue posible validar ${caso}: ${v.error ?? '?'}`,
+        trazas,
+        requiere_confirmacion: false,
+        motor: 'determinista',
+        oc_emitida: null,
+      };
+    }
+    const decision = v.data as {
+      apta: boolean;
+      bloqueos: { codigo: string; razon: string }[];
+      confirmaciones: { codigo: string; pregunta: string }[];
+      derivados: { indicador_iva: string | null; condiciones_pago: string | null; detalle: string[] };
+      retroactiva: boolean;
     };
-  }
 
-  private async obtenerDecision(solicitudId: string): Promise<DecisionValidacion | null> {
-    try {
-      const { decision } = await this.contenedor.validarSolicitud.ejecutar(solicitudId);
-      return decision;
-    } catch {
-      return null;
+    const lineas: string[] = [`Resultado de la validacion de **${caso}**:`];
+    lineas.push(`- apta: ${decision.apta ? 'si' : 'no'} - retroactiva: ${decision.retroactiva ? 'si' : 'no'}`);
+    for (const b of decision.bloqueos) lineas.push(`- BLOQUEO [${b.codigo}]: ${b.razon}`);
+    for (const c of decision.confirmaciones) lineas.push(`- CONFIRMACION [${c.codigo}]: ${c.pregunta}`);
+    for (const d of decision.derivados.detalle) lineas.push(`- derivado: ${d}`);
+
+    if (!decision.apta) {
+      lineas.push('', 'No se creara la orden de compra. Sugiere al solicitante la accion indicada.');
+      return {
+        respuesta: lineas.join('\n'),
+        trazas,
+        requiere_confirmacion: false,
+        motor: 'determinista',
+        oc_emitida: null,
+      };
     }
-  }
 
-  private sintetizarRespuesta(
-    trazas: readonly TrazaHerramienta[],
-    decision: DecisionValidacion | null,
-    ocEmitida: RespuestaAgente['oc_emitida'],
-    motivo?: string,
-  ): string {
-    const lineas: string[] = [];
-    if (motivo !== undefined) lineas.push(`_Modo determinista: ${motivo}_`, '');
+    if (decision.confirmaciones.length > 0 && entrada.confirmado !== true) {
+      lineas.push('', 'Hay confirmaciones pendientes: responde "confirmo" para que emita la OC.');
+      return {
+        respuesta: lineas.join('\n'),
+        trazas,
+        requiere_confirmacion: true,
+        motor: 'determinista',
+        oc_emitida: null,
+      };
+    }
 
-    if (ocEmitida !== null) {
+    // 3) construir payload
+    const crudoPayload = await this.ejecutarYTraza(
+      'oc_construir_payload',
+      { caso, paquete, derivados: decision.derivados },
+      ctx,
+      trazas,
+      entrada.sessionId,
+    );
+    const p = JSON.parse(crudoPayload) as { ok: boolean; data?: Record<string, unknown>; error?: string };
+    if (!p.ok) {
+      lineas.push('', `No fue posible construir el payload: ${p.error ?? '?'}`);
+      return {
+        respuesta: lineas.join('\n'),
+        trazas,
+        requiere_confirmacion: false,
+        motor: 'determinista',
+        oc_emitida: null,
+      };
+    }
+    const payload = p.data?.['payload'];
+
+    // 4) evidencia (asegurada tambien dentro de construir_payload)
+    await this.ejecutarYTraza('oc_generar_evidencia', { caso }, ctx, trazas, entrada.sessionId);
+
+    // 5) crear
+    const crudoCrear = await this.ejecutarYTraza(
+      'oc_crear',
+      { caso, payload, confirmado: entrada.confirmado === true },
+      ctx,
+      trazas,
+      entrada.sessionId,
+    );
+    const c = JSON.parse(crudoCrear) as { ok: boolean; data?: Record<string, unknown>; error?: string };
+    if (!c.ok) {
+      const requiere = (c.error ?? '').includes('CONFIRMACION_REQUERIDA');
       lineas.push(
-        ocEmitida.idempotente
-          ? `La OC ${ocEmitida.numero} ya estaba registrada en SAP (operacion idempotente).`
-          : `Orden de compra ${ocEmitida.numero} emitida en SAP.`,
         '',
+        requiere
+          ? 'Requiere tu confirmacion para crear la OC.'
+          : `La creacion no procedio: ${c.error ?? '?'}`,
       );
+      return {
+        respuesta: lineas.join('\n'),
+        trazas,
+        requiere_confirmacion: requiere,
+        motor: 'determinista',
+        oc_emitida: null,
+      };
     }
+    const dataCrear = c.data as { numero_oc: string; idempotente: boolean; retroactiva: boolean };
+    lineas.push(
+      '',
+      `Orden de compra **${dataCrear.numero_oc}** creada en SAP simulado (idempotente: ${
+        dataCrear.idempotente ? 'si' : 'no'
+      }${dataCrear.retroactiva ? ', marcada retroactiva' : ''}).`,
+      'Evidencia y trazabilidad disponibles en la carpeta out/ del caso.',
+    );
 
-    if (decision === null) {
-      const validar = trazas.find(
-        (traza) => traza.herramienta === 'validar_maestros_y_controles',
-      );
-      if (validar !== undefined && esFallo(validar.resultado)) {
-        return [...lineas, `No fue posible validar: ${validar.resultado.mensaje}`].join('\n');
-      }
-      return [...lineas, 'No se ejecuto ninguna validacion sobre la solicitud.'].join('\n');
-    }
-
-    lineas.push(`**Veredicto: ${decision.veredicto}**`, '', decision.resumen, '');
-
-    if (decision.propuesta_oc !== null) {
-      const propuesta = decision.propuesta_oc;
-      lineas.push(
-        `- Proveedor: ${propuesta.proveedor_razon_social} (${propuesta.proveedor_nit})`,
-        `- Centro de costo: ${propuesta.centro_costo} - ${propuesta.centro_costo_nombre}`,
-        `- Subtotal: ${propuesta.subtotal_cop} COP | IVA (${propuesta.indicador_iva}): ${propuesta.iva_cop} COP | Total: ${propuesta.total_cop} COP`,
-        `- Condicion de pago: ${propuesta.condicion_pago_descripcion}`,
-        '',
-      );
-    }
-
-    const fallidos = decision.controles.filter((control) => control.estado === 'FALLA');
-    if (fallidos.length > 0) {
-      lineas.push('Controles fallidos:');
-      for (const control of fallidos) {
-        lineas.push(`- ${control.codigo} ${control.nombre}: ${control.detalle}`);
-      }
-      lineas.push('');
-    }
-
-    if (decision.elegible_para_oc && ocEmitida === null) {
-      lineas.push(
-        'Pulsa **Aprobar OC** para confirmar la emision en SAP (requiere confirmacion humana).',
-      );
-    } else if (decision.veredicto === 'BLOQUEO_DESVIO_PROCESO') {
-      lineas.push(
-        'Emision automatica bloqueada: el caso pasa a Compliance para regularizacion.',
-      );
-    } else if (decision.veredicto === 'ESCALADO') {
-      lineas.push(`Requiere aprobacion de: ${decision.escalar_a}.`);
-    }
-
-    return lineas.join('\n').trim();
+    return {
+      respuesta: lineas.join('\n'),
+      trazas,
+      requiere_confirmacion: false,
+      motor: 'determinista',
+      oc_emitida: { numero: dataCrear.numero_oc, idempotente: dataCrear.idempotente },
+    };
   }
 }
 
@@ -489,31 +646,3 @@ function extraerDiagnosticoError(error: unknown): {
   };
 }
 
-function esFallo(valor: unknown): valor is FalloHerramienta {
-  return valor !== null && typeof valor === 'object' && (valor as { ok?: unknown }).ok === false;
-}
-
-function esExitoValidar(valor: unknown): valor is ResultadoValidar {
-  return (
-    valor !== null &&
-    typeof valor === 'object' &&
-    (valor as { ok?: unknown }).ok === true &&
-    'veredicto' in valor
-  );
-}
-
-function esExitoCrearOrden(
-  valor: unknown,
-): valor is { readonly ok: true; readonly numero_oc: string; readonly idempotente: boolean } {
-  return (
-    valor !== null &&
-    typeof valor === 'object' &&
-    (valor as { ok?: unknown }).ok === true &&
-    'numero_oc' in valor
-  );
-}
-
-export function extraerSolicitudId(texto: string): string | null {
-  const coincidencia = /\bsol-\d{3}\b/i.exec(texto);
-  return coincidencia === null ? null : coincidencia[0].toLowerCase();
-}

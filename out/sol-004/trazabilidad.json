@@ -1,0 +1,131 @@
+{
+  "caso": "sol-004",
+  "generado_en": "2026-11-28T14:58:42.138Z",
+  "solicitud_id": "SOL-2026-004",
+  "campos": {
+    "referencia.solicitud_id": {
+      "valor": "SOL-2026-004",
+      "fuente": "solicitud"
+    },
+    "referencia.correo_id": {
+      "valor": "sol-004-correo",
+      "fuente": "correo"
+    },
+    "referencia.cotizacion_ref": {
+      "valor": "CA-2026-0310",
+      "fuente": "cotizacion"
+    },
+    "sociedad": {
+      "valor": "1000",
+      "fuente": "configuracion (PRD 7.4)"
+    },
+    "organizacion_compras": {
+      "valor": "1000",
+      "fuente": "configuracion (PRD 7.4)"
+    },
+    "proveedor.codigo_sap": {
+      "valor": "100310",
+      "fuente": "maestro.proveedores"
+    },
+    "proveedor.nit": {
+      "valor": "901222333",
+      "fuente": "solicitud + maestro.proveedores"
+    },
+    "proveedor.nombre": {
+      "valor": "Cloud Andina S.A.S.",
+      "fuente": "maestro.proveedores"
+    },
+    "moneda": {
+      "valor": "COP",
+      "fuente": "solicitud"
+    },
+    "condiciones_pago": {
+      "valor": "Z000",
+      "fuente": "solicitud"
+    },
+    "aprobador.email": {
+      "valor": "dgarcia@periferia-ficticia.com",
+      "fuente": "maestro.centros_costo"
+    },
+    "aprobador.fecha_aprobacion": {
+      "valor": "2026-08-26T18:45:00-05:00",
+      "fuente": "aprobacion"
+    },
+    "aprobador.evidencia_sha256": {
+      "valor": "f2c21f5de968da8d6a480508f9926f535fcdd9d8cfb75bdf96859cd3a8447882",
+      "fuente": "derivado (out/<caso>/aprobacion.txt)"
+    },
+    "posiciones[0].descripcion": {
+      "valor": "Bolsa de 100 horas de arquitectura de n…",
+      "fuente": "solicitud (truncada a 40)"
+    },
+    "posiciones[0].cantidad": {
+      "valor": 100,
+      "fuente": "solicitud"
+    },
+    "posiciones[0].unidad": {
+      "valor": "UN",
+      "fuente": "derivado (PRD 7.4)"
+    },
+    "posiciones[0].precio_unitario": {
+      "valor": 250000,
+      "fuente": "solicitud"
+    },
+    "posiciones[0].centro_costo": {
+      "valor": "CC-1010",
+      "fuente": "solicitud"
+    },
+    "posiciones[0].subarea": {
+      "valor": "Desarrollo",
+      "fuente": "solicitud"
+    },
+    "posiciones[0].indicador_iva": {
+      "valor": "C1",
+      "fuente": "solicitud"
+    },
+    "total": {
+      "valor": 25000000,
+      "fuente": "solicitud"
+    }
+  },
+  "payload": {
+    "referencia": {
+      "solicitud_id": "SOL-2026-004",
+      "correo_id": "sol-004-correo",
+      "cotizacion_ref": "CA-2026-0310"
+    },
+    "sociedad": "1000",
+    "organizacion_compras": "1000",
+    "proveedor": {
+      "codigo_sap": "100310",
+      "nit": "901222333",
+      "nombre": "Cloud Andina S.A.S."
+    },
+    "moneda": "COP",
+    "condiciones_pago": "Z000",
+    "aprobador": {
+      "email": "dgarcia@periferia-ficticia.com",
+      "fecha_aprobacion": "2026-08-26T18:45:00-05:00",
+      "evidencia_sha256": "f2c21f5de968da8d6a480508f9926f535fcdd9d8cfb75bdf96859cd3a8447882"
+    },
+    "posiciones": [
+      {
+        "numero": 10,
+        "descripcion": "Bolsa de 100 horas de arquitectura de n…",
+        "cantidad": 100,
+        "unidad": "UN",
+        "precio_unitario": 250000,
+        "centro_costo": "CC-1010",
+        "subarea": "Desarrollo",
+        "indicador_iva": "C1"
+      }
+    ],
+    "excepciones": [
+      {
+        "codigo": "RC5",
+        "detalle": "Solicitud 25000000 vs cotizacion 26500000 (desviacion 6.00 %).",
+        "confirmado_por": null
+      }
+    ]
+  }
+}

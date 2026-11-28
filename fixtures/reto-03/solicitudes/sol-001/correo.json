@@ -1,10 +1,14 @@
 {
-  "id_correo": "MSG-2026-1118-0431",
-  "de": "andres.felipe.gomez@periferia.com.co",
-  "para": ["compras@periferia.com.co"],
-  "cc": ["laura.restrepo@periferia.com.co"],
-  "asunto": "SOLICITUD DE COMPRA - Implementos para el equipo de tecnologia",
-  "fecha_envio": "2026-11-18T08:42:00-05:00",
-  "cuerpo": "Buen dia, equipo de Compras.\n\nAdjunto la solicitud para renovar 10 puestos de trabajo del area de Tecnologia: monitores 4K y estaciones de acople (docking). Ya tenemos la cotizacion de Suministros Andinos S.A.S. y la aprobacion de la jefatura del centro de costo CC-1001.\n\nNecesitamos recibir el material antes del cierre de mes para la migracion de infraestructura, por favor priorizar la emision de la orden de compra.\n\nQuedo atento.\n\nAndres Felipe Gomez\nAnalista de Infraestructura - Tecnologia",
-  "adjuntos": ["solicitud.json", "cotizacion.txt", "aprobacion.json"]
+  "id": "sol-001-correo",
+  "de": "juan.camargo@periferia-ficticia.com",
+  "para": "compras@periferia-ficticia.com",
+  "asunto": "Solicitud de orden de compra SOL-001 - Renovación licencias antivirus corporati",
+  "fecha": "2026-08-20T09:00:00-05:00",
+  "cuerpo": "Hola Camila,\n\nAdjunto la solicitud de compra, la cotización del proveedor y el correo de aprobación de mi líder. Quedo atento a la orden de compra.\n\nGracias,\nJuan Camargo",
+  "adjuntos": [
+    "solicitud.xlsx",
+    "cotizacion.pdf",
+    "aprobacion.eml"
+  ],
+  "nota_fixture": "Los adjuntos binarios se entregan normalizados: solicitud.xlsx → solicitud.json, cotizacion.pdf → cotizacion.txt, aprobacion.eml → aprobacion.json, factura.pdf → factura.txt"
 }

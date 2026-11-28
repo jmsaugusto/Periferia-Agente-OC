@@ -1,38 +1,11 @@
-SUMINISTROS ANDINOS S.A.S.
-NIT: 900123456-1
-Calle 93 No. 15-20, Oficina 501 - Bogota D.C., Colombia
-Tel: (+57) 601 745 8890 | comercial@suministrosandinos.com.co
-Regimen comun - Autorizacion de facturacion electronica No. 18764001234567
+FACTURA ELECTRÓNICA DE VENTA No. FC-88231
+Fecha de emisión: 2026-08-10
+Vendedor: Papelería Central Ltda. - NIT 800.444.555-3
+Adquiriente: Periferia IT Group S.A.S. - NIT 900.123.456-7
 
-==========================================================================
-FACTURA ELECTRONICA DE VENTA No. FV-2026-0044821
-==========================================================================
-Fecha de emision : 2026-11-11
-Hora de emision  : 09:14:22 -05:00
-CUFE             : a3f1b7c92d4e5f6081a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708
-Cliente          : PERIFERIA S.A.S. - NIT 901.400.222-7
-Direccion        : Cra. 43A No. 1-50 - Medellin, Antioquia
-Orden de compra   : NO REGISTRADA AL MOMENTO DE LA EMISION
-Condicion de pago: Credito a 30 dias (vence 2026-12-11)
-Medio de pago    : Transferencia bancaria
-Moneda           : COP (Peso colombiano)
-==========================================================================
-No.  DESCRIPCION                                         CANT   V.UNITARIO        V.TOTAL
---------------------------------------------------------------------------
-10   Toner compatible HP 26A negro, 3100 paginas         15     285,000.00    4,275,000.00
-20   Resma papel bond carta 75 g, 500 hojas              50      22,500.00    1,125,000.00
-==========================================================================
-                                             SUBTOTAL             5,400,000.00
-                                             IVA 19%              1,026,000.00
-                                             --------------------------------
-                                             TOTAL A PAGAR        6,426,000.00
-==========================================================================
+Descripción: Paquete trimestral papelería y tóner
+Base gravable: COP 2.689.076
+IVA 19%: COP 510.924
+TOTAL: COP 3.200.000
 
-Observaciones:
-- Mercancia entregada el 2026-11-11 en bodega del cliente (remision REM-2026-88214).
-- Factura emitida sin referencia de orden de compra del cliente.
-- Se solicita remitir la orden de compra para conciliacion en el area de cartera.
-
-Atentamente,
-Departamento de Facturacion - Suministros Andinos S.A.S.
-facturacion@suministrosandinos.com.co
+Forma de pago: crédito 15 días.

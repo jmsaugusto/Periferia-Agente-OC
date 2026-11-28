@@ -1,35 +1,16 @@
 {
-  "solicitud_id": "sol-005",
-  "fecha_solicitud": "2026-11-12",
-  "solicitado_por": {
-    "documento": "1014778522",
-    "nombre": "Julian David Mora",
-    "cargo": "Coordinador de Operaciones Comerciales",
-    "area": "Comercial y Mercadeo"
-  },
-  "centro_costo": "CC-2001",
-  "proveedor_nit": "900123456-1",
+  "solicitud_id": "SOL-2026-005",
+  "solicitante": "Camila Ortiz",
+  "proveedor_nombre": "Papelería Central Ltda.",
+  "proveedor_nit": "800444555",
+  "descripcion": "Papelería y tóner para el trimestre",
+  "centro_costo": "CC-2020",
+  "subarea": "Compras",
+  "cantidad": 1,
+  "valor_unitario": 3200000,
+  "valor_total": 3200000,
   "moneda": "COP",
-  "indicador_iva": "IV19",
-  "condicion_pago": "CP30",
-  "items": [
-    {
-      "posicion": 10,
-      "material": "MAT-TONER-26A",
-      "descripcion": "Toner compatible HP 26A negro, rendimiento 3100 paginas",
-      "cantidad": 15,
-      "unidad": "UN",
-      "valor_unitario_cop": 285000
-    },
-    {
-      "posicion": 20,
-      "material": "MAT-PAPEL-CARTA",
-      "descripcion": "Resma papel bond carta 75 g, 500 hojas",
-      "cantidad": 50,
-      "unidad": "RES",
-      "valor_unitario_cop": 22500
-    }
-  ],
-  "justificacion": "Consumibles de impresion requeridos con urgencia para la campana comercial de fin de ano. El material fue entregado por el proveedor antes de tramitar la orden de compra.",
-  "requiere_entrega_antes_de": "2026-11-14"
+  "indicador_iva": "C1",
+  "condiciones_pago": "Z015",
+  "fecha_solicitud": "2026-08-27"
 }

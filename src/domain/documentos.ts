@@ -1,20 +1,20 @@
 /**
  * Extraccion determinista de campos desde los documentos de texto libre
- * (`cotizacion.txt` y `factura.txt`).
+ * (`cotizacion.txt` y `factura.txt` de los fixtures, PRD 7.1).
  *
  * Es codigo de dominio puro: recibe strings, devuelve estructuras. No lee disco.
  * Se prefiere regex ancladas a etiquetas del documento antes que cualquier
  * interpretacion difusa, para que el resultado sea auditable y reproducible.
  */
 
-import type { CotizacionResumen, FacturaResumen } from './types.js';
+import type { Cotizacion, FacturaInfo } from './types.js';
 
 /**
- * Convierte un monto con separadores de miles colombianos a entero COP.
- * Acepta "11,900,000.00", "1.900.000", "$ 4.830.000" y "4830000".
+ * Convierte un monto con separadores a numero entero.
+ * Acepta "COP 11.400.000", "11,400,000.00", "$ 4.830.000" y "4830000".
  * Devuelve `null` si no hay un numero reconocible.
  */
-export function parsearMontoCop(crudo: string): number | null {
+export function parsearMonto(crudo: string): number | null {
   const limpio = crudo.replace(/[^\d.,-]/g, '').trim();
   if (limpio.length === 0) return null;
 
@@ -23,13 +23,13 @@ export function parsearMontoCop(crudo: string): number | null {
 
   let normalizado: string;
   if (tieneComa && tienePunto) {
-    // Formato colombiano: 11,900,000.00 -> punto decimal, coma de miles.
-    // Pero tambien puede venir 1.900.000,00 (europeo): se detecta por el ultimo separador.
     const ultimaComa = limpio.lastIndexOf(',');
     const ultimoPunto = limpio.lastIndexOf('.');
     if (ultimaComa > ultimoPunto) {
+      // 1.900.000,00 (europeo) -> 1900000.00
       normalizado = limpio.replace(/\./g, '').replace(',', '.');
     } else {
+      // 11,400,000.00 (usa) -> 11400000.00
       normalizado = limpio.replace(/,/g, '');
     }
   } else if (tieneComa) {
@@ -40,9 +40,8 @@ export function parsearMontoCop(crudo: string): number | null {
   } else if (tienePunto) {
     const partes = limpio.split('.');
     const ultima = partes[partes.length - 1] ?? '';
-    normalizado = partes.length > 2 || ultima.length === 3
-      ? limpio.replace(/\./g, '')
-      : limpio;
+    // "11.400.000" (miles) -> 11400000 ; "4830.50" (decimal) -> 4830.50
+    normalizado = partes.length > 2 || ultima.length === 3 ? limpio.replace(/\./g, '') : limpio;
   } else {
     normalizado = limpio;
   }
@@ -52,106 +51,57 @@ export function parsearMontoCop(crudo: string): number | null {
   return Math.round(numero);
 }
 
-/** Busca el primer monto que aparece despues de una etiqueta dada. */
-function montoTrasEtiqueta(texto: string, ...etiquetas: readonly string[]): number | null {
-  for (const etiqueta of etiquetas) {
-    const escapada = etiqueta.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const patron = new RegExp(`${escapada}[^\\d\\n]{0,40}([\\d.,]+)`, 'i');
-    const coincidencia = patron.exec(texto);
-    const grupo = coincidencia?.[1];
-    if (grupo !== undefined) {
-      const monto = parsearMontoCop(grupo);
-      if (monto !== null) return monto;
-    }
-  }
-  return null;
+/** Extrae el NIT de una linea tipo "NIT: 900.555.111-2" o "NIT 900555111". */
+export function parsearNit(crudo: string): string | null {
+  const coincidencia = /(?:NIT|Nit|nit)\s*:?\s*([\d.,-]{5,25})/.exec(crudo);
+  if (coincidencia === null) return null;
+  const nit = (coincidencia[1] ?? '').replace(/[.\s]/g, '').replace(/-+$/, '').trim();
+  return nit.length >= 5 ? nit : null;
 }
 
-/** Extrae "2026-11-17" desde una linea con formato dd/mm/yyyy o yyyy-mm-dd. */
-function fechaTrasEtiqueta(texto: string, ...etiquetas: readonly string[]): string | null {
-  for (const etiqueta of etiquetas) {
-    const escapada = etiqueta.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const patron = new RegExp(
-      `${escapada}[^\\d\\n]{0,20}(\\d{4}-\\d{2}-\\d{2}|\\d{2}/\\d{2}/\\d{4})`,
-      'i',
-    );
-    const coincidencia = patron.exec(texto);
-    const grupo = coincidencia?.[1];
-    if (grupo === undefined) continue;
-    if (/^\d{4}-\d{2}-\d{2}$/.test(grupo)) return grupo;
-    const [dia, mes, anio] = grupo.split('/');
-    if (dia !== undefined && mes !== undefined && anio !== undefined) {
-      return `${anio}-${mes}-${dia}`;
-    }
-  }
-  return null;
-}
+/** Interpreta `cotizacion.txt`. Nunca lanza: devuelve valores neutros si falta algo. */
+export function parsearCotizacion(crudo: string): Cotizacion {
+  const lineaProveedor = /^\s*Proveedor\s*:\s*(.+)$/im.exec(crudo);
+  const proveedor = (lineaProveedor?.[1] ?? '(proveedor no declarado)').trim();
 
-function textoTrasEtiqueta(
-  texto: string,
-  ...etiquetas: readonly string[]
-): string | null {
-  for (const etiqueta of etiquetas) {
-    const escapada = etiqueta.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const patron = new RegExp(`${escapada}\\s*:?\\s*([^\\n]{1,120})`, 'i');
-    const coincidencia = patron.exec(texto);
-    const grupo = coincidencia?.[1]?.trim();
-    if (grupo !== undefined && grupo.length > 0) return grupo;
-  }
-  return null;
-}
+  const lineaTotal = /TOTAL[^:\n]*:?\s*(?:COP|USD|EUR)?\s*([\d.,]+)/i.exec(crudo);
+  const total = lineaTotal?.[1] !== undefined ? parsearMonto(lineaTotal[1]) : null;
 
-/** Interpreta `cotizacion.txt`. Nunca lanza: devuelve `null` en los campos no hallados. */
-export function parsearCotizacion(crudo: string): CotizacionResumen {
-  const validez = /(\d{1,3})\s*dias/i.exec(crudo);
+  const lineaValidez = /Validez[^:\n]*:?\s*(\d{1,3})\s*d[ií]as/i.exec(crudo);
+  const fechaCotizacion = /Fecha\s*:\s*(\d{4}-\d{2}-\d{2})/.exec(crudo)?.[1] ?? null;
+
+  let validezHasta: string | null = null;
+  if (lineaValidez?.[1] !== undefined && fechaCotizacion !== null) {
+    const base = new Date(`${fechaCotizacion}T12:00:00Z`);
+    base.setUTCDate(base.getUTCDate() + Number.parseInt(lineaValidez[1], 10));
+    validezHasta = base.toISOString().slice(0, 10);
+  }
 
   return {
-    numero: textoTrasEtiqueta(crudo, 'COTIZACION No.', 'Cotizacion No.'),
-    fecha_emision: fechaTrasEtiqueta(
-      crudo,
-      'Fecha de emision',
-      'Fecha de emisión',
-      'Fecha',
-    ),
-    validez_dias: validez?.[1] !== undefined ? Number.parseInt(validez[1], 10) : null,
-    subtotal_cop: montoTrasEtiqueta(crudo, 'SUBTOTAL', 'Subtotal'),
-    iva_cop: montoTrasEtiqueta(crudo, 'IVA 19%', 'IVA 5%', 'IVA 0%', 'IVA'),
-    total_cop: montoTrasEtiqueta(
-      crudo,
-      'TOTAL A PAGAR',
-      'TOTAL',
-      'Total a pagar',
-    ),
-    crudo,
+    proveedor,
+    nit: parsearNit(crudo),
+    total: total ?? 0,
+    moneda: crudo.includes('USD') ? 'USD' : 'COP',
+    validez_hasta: validezHasta,
+    texto: crudo,
   };
 }
 
-/** Interpreta `factura.txt`. Nunca lanza: devuelve `null` en los campos no hallados. */
-export function parsearFactura(crudo: string): FacturaResumen {
-  const referenciaOc = textoTrasEtiqueta(crudo, 'Orden de compra');
+/** Interpreta `factura.txt`. Devuelve `null` si no hay datos reconocibles. */
+export function parsearFactura(crudo: string): FacturaInfo | null {
+  const lineaNumero = /FACTURA[^:\n]*(?:No\.?|N[uú]mero)\s*:?\s*([\w-]+)/i.exec(crudo);
+  const lineaFecha = /Fecha[^:\n]*:\s*(\d{4}-\d{2}-\d{2})/i.exec(crudo);
+  const lineaTotal = /TOTAL[^:\n]*:?\s*(?:COP|USD|EUR)?\s*([\d.,]+)/i.exec(crudo);
+
+  const numero = lineaNumero?.[1]?.trim() ?? null;
+  const fecha = lineaFecha?.[1] ?? null;
+  const total = lineaTotal?.[1] !== undefined ? parsearMonto(lineaTotal[1]) : null;
+
+  if (numero === null && fecha === null && total === null) return null;
 
   return {
-    numero: textoTrasEtiqueta(
-      crudo,
-      'FACTURA ELECTRONICA DE VENTA No.',
-      'FACTURA No.',
-      'Factura No.',
-    ),
-    fecha_emision: fechaTrasEtiqueta(
-      crudo,
-      'Fecha de emision',
-      'Fecha de emisión',
-      'Fecha',
-    ),
-    total_cop: montoTrasEtiqueta(crudo, 'TOTAL A PAGAR', 'TOTAL', 'Total a pagar'),
-    orden_compra_referencia: referenciaOc,
-    crudo,
+    numero: numero ?? '(sin numero)',
+    fecha: fecha ?? '(sin fecha)',
+    total: total ?? 0,
   };
-}
-
-/** `true` si la referencia de OC de la factura indica que no existia orden al facturar. */
-export function facturaSinOrdenCompra(factura: FacturaResumen): boolean {
-  const referencia = factura.orden_compra_referencia;
-  if (referencia === null) return true;
-  return /no\s+registrada|sin\s+(orden|referencia)|n\/?a|ninguna/i.test(referencia);
 }

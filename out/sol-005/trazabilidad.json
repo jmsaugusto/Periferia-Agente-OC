@@ -1,0 +1,136 @@
+{
+  "caso": "sol-005",
+  "generado_en": "2026-11-28T14:58:42.151Z",
+  "solicitud_id": "SOL-2026-005",
+  "campos": {
+    "referencia.solicitud_id": {
+      "valor": "SOL-2026-005",
+      "fuente": "solicitud"
+    },
+    "referencia.correo_id": {
+      "valor": "sol-005-correo",
+      "fuente": "correo"
+    },
+    "referencia.cotizacion_ref": {
+      "valor": "PC-5520",
+      "fuente": "cotizacion"
+    },
+    "sociedad": {
+      "valor": "1000",
+      "fuente": "configuracion (PRD 7.4)"
+    },
+    "organizacion_compras": {
+      "valor": "1000",
+      "fuente": "configuracion (PRD 7.4)"
+    },
+    "proveedor.codigo_sap": {
+      "valor": "100118",
+      "fuente": "maestro.proveedores"
+    },
+    "proveedor.nit": {
+      "valor": "800444555",
+      "fuente": "solicitud + maestro.proveedores"
+    },
+    "proveedor.nombre": {
+      "valor": "Papelería Central Ltda.",
+      "fuente": "maestro.proveedores"
+    },
+    "moneda": {
+      "valor": "COP",
+      "fuente": "solicitud"
+    },
+    "condiciones_pago": {
+      "valor": "Z015",
+      "fuente": "solicitud"
+    },
+    "aprobador.email": {
+      "valor": "rtorres@periferia-ficticia.com",
+      "fuente": "maestro.centros_costo"
+    },
+    "aprobador.fecha_aprobacion": {
+      "valor": "2026-08-28T08:20:00-05:00",
+      "fuente": "aprobacion"
+    },
+    "aprobador.evidencia_sha256": {
+      "valor": "11ea253b63e155edbea6d57079c241d785106b842e9d19ffef281b58f6e7bd99",
+      "fuente": "derivado (out/<caso>/aprobacion.txt)"
+    },
+    "posiciones[0].descripcion": {
+      "valor": "Papelería y tóner para el trimestre",
+      "fuente": "solicitud (truncada a 40)"
+    },
+    "posiciones[0].cantidad": {
+      "valor": 1,
+      "fuente": "solicitud"
+    },
+    "posiciones[0].unidad": {
+      "valor": "UN",
+      "fuente": "derivado (PRD 7.4)"
+    },
+    "posiciones[0].precio_unitario": {
+      "valor": 3200000,
+      "fuente": "solicitud"
+    },
+    "posiciones[0].centro_costo": {
+      "valor": "CC-2020",
+      "fuente": "solicitud"
+    },
+    "posiciones[0].subarea": {
+      "valor": "Compras",
+      "fuente": "solicitud"
+    },
+    "posiciones[0].indicador_iva": {
+      "valor": "C1",
+      "fuente": "solicitud"
+    },
+    "total": {
+      "valor": 3200000,
+      "fuente": "solicitud"
+    }
+  },
+  "payload": {
+    "referencia": {
+      "solicitud_id": "SOL-2026-005",
+      "correo_id": "sol-005-correo",
+      "cotizacion_ref": "PC-5520"
+    },
+    "sociedad": "1000",
+    "organizacion_compras": "1000",
+    "proveedor": {
+      "codigo_sap": "100118",
+      "nit": "800444555",
+      "nombre": "Papelería Central Ltda."
+    },
+    "moneda": "COP",
+    "condiciones_pago": "Z015",
+    "aprobador": {
+      "email": "rtorres@periferia-ficticia.com",
+      "fecha_aprobacion": "2026-08-28T08:20:00-05:00",
+      "evidencia_sha256": "11ea253b63e155edbea6d57079c241d785106b842e9d19ffef281b58f6e7bd99"
+    },
+    "posiciones": [
+      {
+        "numero": 10,
+        "descripcion": "Papelería y tóner para el trimestre",
+        "cantidad": 1,
+        "unidad": "UN",
+        "precio_unitario": 3200000,
+        "centro_costo": "CC-2020",
+        "subarea": "Compras",
+        "indicador_iva": "C1"
+      }
+    ],
+    "excepciones": [
+      {
+        "codigo": "RC8",
+        "detalle": "Factura FC-88231 emitida el 2026-08-10, antes de la solicitud del 2026-08-27. Se marcara retroactiva = true en el control.",
+        "confirmado_por": null
+      },
+      {
+        "codigo": "RETROACTIVA",
+        "detalle": "Factura FC-88231 anterior a la solicitud; OC retroactiva.",
+        "confirmado_por": null
+      }
+    ]
+  }
+}

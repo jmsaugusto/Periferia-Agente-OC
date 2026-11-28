@@ -1,36 +1,15 @@
-TECNOINSUMOS DEL NORTE LTDA.
-NIT: 900456789-2
-Cra. 53 No. 79-140, Bodega 12 - Barranquilla, Atlantico
-Tel: (+57) 605 360 1122 | ventas@tecnoinsumosnorte.com
+COTIZACIÓN SDN-0093
+Fecha: 2026-08-21
+Proveedor: Soluciones Digitales del Norte S.A.S.
+NIT: 901.999.000-5
+Cliente: Periferia IT Group S.A.S. - NIT 900.123.456-7
 
-==========================================================================
-COTIZACION No. COT-TIN-2026-3391
-==========================================================================
-Fecha de emision : 2026-11-19
-Cliente          : PERIFERIA S.A.S. - NIT 901.400.222-7
-Contacto         : Paola Andrea Rincon (Comercial)
-Referencia       : Solicitud de compra sol-002
-Validez          : 45 dias calendario (vence 2027-01-03)
-Condicion de pago: Credito a 15 dias
-Moneda           : COP (Peso colombiano)
-==========================================================================
-No.  DESCRIPCION                                         CANT   V.UNITARIO        V.TOTAL
---------------------------------------------------------------------------
-10   Silla ergonomica malla, soporte lumbar y brazos 4D 40     520,000.00   20,800,000.00
-20   Apoyapies ergonomico ajustable, antideslizante      40     145,000.00    5,800,000.00
-==========================================================================
-                                             SUBTOTAL            26,600,000.00
-                                             IVA 19%              5,054,000.00
-                                             --------------------------------
-                                             TOTAL A PAGAR       31,654,000.00
-==========================================================================
+ÍTEMS
+1. Licencia anual pruebas automatizadas, por usuario | Cantidad: 5 | Precio unitario (IVA incl.): COP 1.700.000 | Subtotal: COP 8.500.000
 
-Observaciones:
-- Incluye transporte e instalacion en las sedes de Bogota y Barranquilla.
-- Tiempo de entrega: 8 dias habiles contados desde la orden de compra.
-- Garantia de 24 meses en estructura y 12 meses en mecanismos.
-- Descuento por volumen ya aplicado en los precios unitarios.
+Base gravable: COP 7.142.857
+IVA 19%: COP 1.357.143
+TOTAL (IVA incluido): COP 8.500.000
 
-Atentamente,
-Jhon Jairo Barrios
-Gerente de Ventas Corporativas - TecnoInsumos del Norte Ltda.
+Validez de la oferta: 15 días
+Condiciones de pago: según acuerdo comercial vigente.

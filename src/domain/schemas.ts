@@ -2,236 +2,261 @@
  * Esquemas de validacion de frontera (zod, `.strict()`).
  *
  * Se usan para:
- *  1. Validar los maestros y expedientes leidos del disco (fixtures).
- *  2. Validar toda entrada HTTP y de herramientas (regla 03: rechazar campos
- *     no declarados, cero `any` implicito).
- *
- * `.strict()` es obligatorio: cualquier propiedad extra que llegue por la
- * frontera se rechaza en lugar de propagarse silenciosamente.
+ *  1. Validar los maestros y documentos leidos del disco (fixtures, 7.1).
+ *  2. Validar los argumentos de las herramientas (regla 03: rechazar campos no
+ *     declarados) y el payload `OrdenCompra` (7.4) antes de enviarlo a SAP.
  */
 
 import { z } from 'zod';
-
-const zNit = z.string().regex(/^\d{9}-\d$/, 'NIT con formato 999999999-9');
-const zFechaISO = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha en formato YYYY-MM-DD');
-const zFechaHoraISO = z
-  .string()
-  .regex(
-    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/,
-    'Fecha-hora ISO 8601 con zona horaria',
-  );
-const zPeso = z.number().int().nonnegative();
+import type { Maestros, Paquete, Solicitud } from './types.js';
 
 // ---------------------------------------------------------------------------
-// Maestros SAP
-// ---------------------------------------------------------------------------
-
-export const proveedorSchema = z
-  .object({
-    nit: zNit,
-    razon_social: z.string().min(3).max(160),
-    estado: z.enum(['ACTIVO', 'BLOQUEADO']),
-    motivo_bloqueo: z.string().max(600).nullable(),
-    pais: z.string().length(2),
-    ciudad: z.string().min(2).max(80),
-    contacto_comercial: z.string().email(),
-    condiciones_pago_permitidas: z.array(z.string().regex(/^CP\d{2}$/)).min(1),
-    evaluacion_desempeno: z.number().int().min(0).max(100),
-  })
-  .strict();
-
-export const centroCostoSchema = z
-  .object({
-    codigo: z.string().regex(/^CC-\d{4}$/, 'Codigo de centro de costo CC-0000'),
-    nombre: z.string().min(3).max(120),
-    centro_beneficio: z.string().regex(/^CB-\d{4}$/),
-    sociedad: z.string().min(2).max(8),
-    lider: z
-      .object({
-        documento: z.string().min(6).max(20),
-        nombre: z.string().min(3).max(120),
-        cargo: z.string().min(3).max(120),
-        email: z.string().email(),
-      })
-      .strict(),
-    tope_aprobacion_cop: zPeso.positive(),
-  })
-  .strict();
-
-export const indicadorIvaSchema = z
-  .object({
-    codigo: z.string().regex(/^IV\d{2}$/, 'Indicador de IVA IV00'),
-    descripcion: z.string().min(3).max(160),
-    tarifa: z.number().min(0).max(1),
-    porcentaje: z.number().min(0).max(100),
-    cuenta_contable: z.string().regex(/^\d{8}$/),
-    indicador_sap: z.string().min(1).max(4),
-    pais: z.string().length(2),
-  })
-  .strict();
-
-export const condicionPagoSchema = z
-  .object({
-    codigo: z.string().regex(/^CP\d{2}$/, 'Condicion de pago CP00'),
-    descripcion: z.string().min(3).max(120),
-    dias_credito: z.number().int().min(0).max(365),
-    dias_vencimiento: z.number().int().min(0).max(365),
-    anticipo_porcentaje: z.number().min(0).max(100),
-  })
-  .strict();
-
-export const maestrosProveedoresSchema = z
-  .object({
-    version_maestro: z.string().min(4),
-    fuente: z.string().min(3),
-    proveedores: z.array(proveedorSchema).min(1),
-  })
-  .strict();
-
-export const maestrosCentrosCostoSchema = z
-  .object({
-    version_maestro: z.string().min(4),
-    fuente: z.string().min(3),
-    moneda: z.literal('COP'),
-    centros_costo: z.array(centroCostoSchema).min(1),
-  })
-  .strict();
-
-export const maestrosIndicadoresIvaSchema = z
-  .object({
-    version_maestro: z.string().min(4),
-    fuente: z.string().min(3),
-    indicadores_iva: z.array(indicadorIvaSchema).min(1),
-  })
-  .strict();
-
-export const maestrosCondicionesPagoSchema = z
-  .object({
-    version_maestro: z.string().min(4),
-    fuente: z.string().min(3),
-    condiciones_pago: z.array(condicionPagoSchema).min(1),
-  })
-  .strict();
-
-
-// ---------------------------------------------------------------------------
-// Expediente (documentos de la solicitud)
+// Documentos del expediente (fixtures)
 // ---------------------------------------------------------------------------
 
 export const solicitudSchema = z
   .object({
-    solicitud_id: z.string().regex(/^sol-\d{3}$/, 'Identificador sol-000'),
-    fecha_solicitud: zFechaISO,
-    solicitado_por: z
-      .object({
-        documento: z.string().min(6).max(20),
-        nombre: z.string().min(3).max(120),
-        cargo: z.string().min(3).max(120),
-        area: z.string().min(3).max(120),
-      })
-      .strict(),
-    centro_costo: z.string().regex(/^CC-\d{4}$/),
-    proveedor_nit: zNit,
-    moneda: z.literal('COP'),
-    indicador_iva: z.string().regex(/^IV\d{2}$/),
-    condicion_pago: z.string().regex(/^CP\d{2}$/),
-    items: z
-      .array(
-        z
-          .object({
-            posicion: z.number().int().positive(),
-            material: z.string().min(2).max(40),
-            descripcion: z.string().min(3).max(200),
-            cantidad: z.number().int().positive(),
-            unidad: z.string().min(1).max(8),
-            valor_unitario_cop: zPeso.positive(),
-          })
-          .strict(),
-      )
-      .min(1)
-      .max(100),
-    justificacion: z.string().min(10).max(1000),
-    requiere_entrega_antes_de: zFechaISO,
+    solicitud_id: z.string().min(4).max(40),
+    solicitante: z.string().min(2).max(120),
+    proveedor_nombre: z.string().min(2).max(160),
+    proveedor_nit: z.string().min(5).max(20).optional(),
+    descripcion: z.string().min(3).max(300),
+    centro_costo: z.string().min(3).max(30),
+    subarea: z.string().min(2).max(80),
+    cantidad: z.number().positive(),
+    valor_unitario: z.number().nonnegative(),
+    valor_total: z.number().nonnegative(),
+    moneda: z.enum(['COP', 'USD']),
+    indicador_iva: z.string().min(1).max(10).optional(),
+    condiciones_pago: z.string().min(1).max(10).optional(),
+    fecha_solicitud: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha YYYY-MM-DD'),
   })
   .strict();
 
 export const correoSchema = z
   .object({
-    id_correo: z.string().min(4).max(60),
-    de: z.string().email(),
-    para: z.array(z.string().email()).min(1),
-    cc: z.array(z.string().email()),
-    asunto: z.string().min(3).max(200),
-    fecha_envio: zFechaHoraISO,
+    id: z.string().min(2).max(80),
+    de: z.string().min(3).max(160),
+    asunto: z.string().min(1).max(300),
+    fecha: z.string().min(10).max(40),
+    cuerpo: z.string().max(8000).optional(),
+    adjuntos: z.array(z.string().max(80)).optional(),
+    para: z.string().max(160).optional(),
+    nota_fixture: z.string().max(500).optional(),
+  })
+  .passthrough();
+
+export const aprobacionJsonSchema = z
+  .object({
+    de: z.string().min(3).max(160),
+    para: z.string().min(3).max(160),
+    fecha: z.string().min(10).max(40),
+    asunto: z.string().min(1).max(300),
     cuerpo: z.string().min(1).max(8000),
-    adjuntos: z.array(z.string().min(3).max(80)),
+    cc: z.array(z.string().max(160)).optional(),
+  })
+  .passthrough();
+
+// ---------------------------------------------------------------------------
+// Maestros
+// ---------------------------------------------------------------------------
+
+export const proveedorMaestroSchema = z
+  .object({
+    codigo_sap: z.string().min(2).max(12),
+    nit: z.string().min(5).max(20),
+    nombre: z.string().min(2).max(160),
+    condiciones_pago_default: z.string().min(1).max(10),
+    indicador_iva_default: z.string().min(1).max(10),
+    activo: z.boolean(),
   })
   .strict();
 
-export const aprobacionSchema = z
+export const aprobadorMaestroSchema = z
   .object({
-    aprobada_por: z
-      .object({
-        documento: z.string().min(6).max(20),
-        nombre: z.string().min(3).max(120),
-        cargo: z.string().min(3).max(120),
-      })
-      .strict(),
-    fecha_aprobacion: zFechaISO,
-    monto_aprobado_cop: zPeso,
-    medio: z.enum(['CORREO', 'SAP_WORKFLOW']),
-    referencia: z.string().min(4).max(80),
-    centro_costo: z.string().regex(/^CC-\d{4}$/),
-    observaciones: z.string().max(1000),
+    email: z.string().min(3).max(160),
+    nombre: z.string().min(2).max(120),
+    tope: z.number().nonnegative(),
+  })
+  .strict();
+
+export const centroCostoMaestroSchema = z
+  .object({
+    centro_costo: z.string().min(3).max(30),
+    nombre: z.string().min(2).max(120),
+    subareas: z.array(z.string().min(2).max(80)),
+    aprobadores: z.array(aprobadorMaestroSchema).min(1),
+  })
+  .strict();
+
+export const indicadorIvaMaestroSchema = z
+  .object({
+    codigo: z.string().min(1).max(10),
+    descripcion: z.string().min(2).max(120),
+    tasa: z.number().min(0).max(1),
+  })
+  .strict();
+
+export const condicionPagoMaestroSchema = z
+  .object({
+    codigo: z.string().min(1).max(10),
+    descripcion: z.string().min(2).max(120),
+    dias: z.number().int().min(0).max(365),
+  })
+  .strict();
+
+export const maestrosSchema = z
+  .object({
+    proveedores: z.array(proveedorMaestroSchema),
+    centros_costo: z.array(centroCostoMaestroSchema),
+    indicadores_iva: z.array(indicadorIvaMaestroSchema),
+    condiciones_pago: z.array(condicionPagoMaestroSchema),
   })
   .strict();
 
 
 // ---------------------------------------------------------------------------
-// Frontera HTTP / herramientas
+// Paquete normalizado (7.2) - valida lo que trae el LLM hacia oc_validar
+// ---------------------------------------------------------------------------
+
+export const paqueteSchema = z
+  .object({
+    correo: z.object({ id: z.string(), de: z.string(), asunto: z.string(), fecha: z.string() }).passthrough(),
+    solicitud: solicitudSchema,
+    cotizacion: z
+      .object({
+        proveedor: z.string(),
+        nit: z.string().nullable(),
+        total: z.number(),
+        moneda: z.string(),
+        validez_hasta: z.string().nullable(),
+        texto: z.string(),
+      })
+      .passthrough()
+      .nullable(),
+    aprobacion: z
+      .object({
+        de: z.string(),
+        para: z.string(),
+        fecha: z.string(),
+        asunto: z.string(),
+        aprobado: z.boolean(),
+        texto: z.string(),
+      })
+      .passthrough()
+      .nullable(),
+    factura: z
+      .object({ numero: z.string(), fecha: z.string(), total: z.number() })
+      .passthrough()
+      .nullable(),
+  })
+  .strict();
+
+// ---------------------------------------------------------------------------
+// Entrada de las herramientas (contrato 6.2)
+// ---------------------------------------------------------------------------
+
+export const casoEntradaSchema = z
+  .object({ caso: z.string().trim().min(3).max(80) })
+  .strict();
+
+export const validarEntradaSchema = z
+  .object({ caso: z.string().trim().min(3).max(80), paquete: paqueteSchema })
+  .strict();
+
+export const derivadosSchema = z
+  .object({
+    indicador_iva: z.string().nullable(),
+    condiciones_pago: z.string().nullable(),
+    detalle: z.array(z.string().max(400)),
+  })
+  .strict();
+
+export const construirPayloadEntradaSchema = z
+  .object({
+    caso: z.string().trim().min(3).max(80),
+    paquete: paqueteSchema,
+    derivados: derivadosSchema,
+  })
+  .strict();
+
+export const generarEvidenciaEntradaSchema = z
+  .object({ caso: z.string().trim().min(3).max(80) })
+  .strict();
+
+export const crearEntradaSchema = z
+  .object({
+    caso: z.string().trim().min(3).max(80),
+    payload: z.unknown(),
+    confirmado: z.boolean().optional(),
+  })
+  .strict();
+
+// ---------------------------------------------------------------------------
+// 7.4 Payload OrdenCompra (se valida antes de tocar SAP)
+// ---------------------------------------------------------------------------
+
+export const ordenCompraSchema = z
+  .object({
+    referencia: z
+      .object({
+        solicitud_id: z.string().min(2),
+        correo_id: z.string().min(2),
+        cotizacion_ref: z.string().nullable(),
+      })
+      .strict(),
+    sociedad: z.literal('1000'),
+    organizacion_compras: z.literal('1000'),
+    proveedor: z
+      .object({
+        codigo_sap: z.string().min(2),
+        nit: z.string().min(2),
+        nombre: z.string().min(2),
+      })
+      .strict(),
+    moneda: z.enum(['COP', 'USD']),
+    condiciones_pago: z.string().min(1).max(10),
+    aprobador: z
+      .object({
+        email: z.string().min(3),
+        fecha_aprobacion: z.string().min(10),
+        evidencia_sha256: z.string().length(64),
+      })
+      .strict(),
+    posiciones: z
+      .array(
+        z
+          .object({
+            numero: z.number().int().positive(),
+            descripcion: z.string().min(1).max(40),
+            cantidad: z.number().positive(),
+            unidad: z.enum(['UN', 'H', 'MES']),
+            precio_unitario: z.number().nonnegative(),
+            centro_costo: z.string().min(2),
+            subarea: z.string().min(2),
+            indicador_iva: z.string().min(1).max(10),
+          })
+          .strict(),
+      )
+      .min(1),
+    excepciones: z
+      .array(
+        z
+          .object({
+            codigo: z.string().min(2).max(24),
+            detalle: z.string().min(1).max(500),
+            confirmado_por: z.string().min(2).max(120).nullable(),
+          })
+          .strict(),
+      ),
+  })
+  .strict();
+
+// ---------------------------------------------------------------------------
+// Frontera HTTP (chat con historial stateless y decisiones humanas)
 // ---------------------------------------------------------------------------
 
 const zSolicitudId = z.string().regex(/^sol-\d{3}$/, 'Identificador sol-000');
-
-export const listarSolicitudesEntradaSchema = z
-  .object({
-    cursor: z.string().max(512).optional(),
-    limit: z.number().int().min(1).max(50).optional(),
-  })
-  .strict();
-
-export const leerExpedienteEntradaSchema = z
-  .object({
-    solicitud_id: zSolicitudId,
-  })
-  .strict();
-
-export const validarSolicitudEntradaSchema = z
-  .object({
-    solicitud_id: zSolicitudId,
-  })
-  .strict();
-
-/**
- * Entrada de emision de OC.
- * `confirmado_por_humano` es `z.literal(true)`: el LLM no puede satisfacerlo
- * por accidente, y sin el la emision es imposible por construccion.
- */
-export const crearOrdenCompraEntradaSchema = z
-  .object({
-    solicitud_id: zSolicitudId,
-    confirmado_por_humano: z.literal(true, {
-      errorMap: () => ({
-        message:
-          'La emision de una orden de compra exige confirmacion explicita de un humano (confirmado_por_humano: true).',
-      }),
-    }),
-    confirmado_por: z.string().min(3).max(120),
-    idempotency_key: z.string().min(8).max(128).optional(),
-  })
-  .strict();
 
 export const historialMensajeSchema = z
   .object({
@@ -245,6 +270,7 @@ export const chatAgenteEntradaSchema = z
     mensaje: z.string().min(1).max(4000),
     solicitud_id: zSolicitudId.optional(),
     historial: z.array(historialMensajeSchema).max(40).optional(),
+    confirmado: z.boolean().optional(),
   })
   .strict();
 
@@ -264,10 +290,21 @@ export const paginacionQuerySchema = z
   })
   .strict();
 
-export type SolicitudEntrada = z.infer<typeof solicitudSchema>;
-export type CorreoEntrada = z.infer<typeof correoSchema>;
-export type AprobacionEntrada = z.infer<typeof aprobacionSchema>;
-export type CrearOrdenCompraEntrada = z.infer<typeof crearOrdenCompraEntradaSchema>;
+/** Interpreta un objeto desconocido como un paquete ya validado (o falla). */
+export function parsearPaquete(crudo: unknown): Paquete {
+  return paqueteSchema.parse(crudo) as Paquete;
+}
+
+/** Interpreta un objeto desconocido como una solicitud validada. */
+export function parsearSolicitud(crudo: unknown): Solicitud {
+  return solicitudSchema.parse(crudo) as Solicitud;
+}
+
+/** Interpreta el conjunto de maestros ya leidos (defensa en profundidad). */
+export function parsearMaestros(crudo: unknown): Maestros {
+  return maestrosSchema.parse(crudo) as Maestros;
+}
+
 export type ChatAgenteEntrada = z.infer<typeof chatAgenteEntradaSchema>;
 export type DecisionOrdenCompraEntrada = z.infer<typeof decisionOrdenCompraEntradaSchema>;
-export type ListarSolicitudesEntrada = z.infer<typeof listarSolicitudesEntradaSchema>;
+

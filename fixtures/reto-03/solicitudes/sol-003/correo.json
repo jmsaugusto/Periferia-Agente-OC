@@ -1,10 +1,14 @@
 {
-  "id_correo": "MSG-2026-1119-0655",
-  "de": "sandra.milena.ortiz@periferia.com.co",
-  "para": ["compras@periferia.com.co"],
-  "cc": ["laura.restrepo@periferia.com.co"],
-  "asunto": "SOLICITUD DE COMPRA - Papeleria y consumibles de oficina",
-  "fecha_envio": "2026-11-19T15:03:00-05:00",
-  "cuerpo": "Hola,\n\nSolicito la compra trimestral de papeleria y consumibles para el area de Tecnologia (CC-1001): resma de papel carta, toner y carpetas. Ya pedi cotizacion a Papeleria El Progreso S.A.S., que es el proveedor con el que veniamos trabajando.\n\nLa cotizacion y la aprobacion de la jefatura estan adjuntas. Por favor emitir la orden cuanto antes porque el toner se esta agotando.\n\nSandra Milena Ortiz\nAsistente Administrativa - Tecnologia",
-  "adjuntos": ["solicitud.json", "cotizacion.txt", "aprobacion.json"]
+  "id": "sol-003-correo",
+  "de": "pedro.ayala@periferia-ficticia.com",
+  "para": "compras@periferia-ficticia.com",
+  "asunto": "Solicitud de orden de compra SOL-003 - Mobiliario para nueva sede: 40 puestos d",
+  "fecha": "2026-08-24T09:00:00-05:00",
+  "cuerpo": "Hola Camila,\n\nAdjunto la solicitud de compra, la cotización del proveedor y el correo de aprobación de mi líder. Quedo atento a la orden de compra.\n\nGracias,\nPedro Ayala",
+  "adjuntos": [
+    "solicitud.xlsx",
+    "cotizacion.pdf",
+    "aprobacion.eml"
+  ],
+  "nota_fixture": "Los adjuntos binarios se entregan normalizados: solicitud.xlsx → solicitud.json, cotizacion.pdf → cotizacion.txt, aprobacion.eml → aprobacion.json, factura.pdf → factura.txt"
 }
